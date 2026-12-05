@@ -16,7 +16,7 @@ DDLC Desktop ──POST /v1/responses──▶ server.js (127.0.0.1:11435)
                                         ▼
         tools: PC control · browser · her folder · diary · Instagram · timers · games
                                         ▲
-        autonomy loop ──────────────────┘  Monika App (panel.html) · speech bubble · voice
+        autonomy loop ──────────────────┘  Monika App (panel.html) · speech bubble
 ```
 
 **A normal message:** the game sends it to the bridge. The bridge adds memory, personality evolution, her body state and context, asks the model, runs any tools the model calls, and returns the reply.
@@ -26,9 +26,9 @@ DDLC Desktop ──POST /v1/responses──▶ server.js (127.0.0.1:11435)
 1. Drives change over time: loneliness, boredom, curiosity, creativity, energy.
 2. She picks when to think again (5 min to 12 h). Coming back from being away, long sessions, game endings, morning and night also wake her.
 3. She gets a prompt with what you are doing, her drives, body, plan for the day, folder and the list of actions allowed right now.
-4. The model returns JSON with one action, and whether to speak or show a bubble. The bridge executes it and records it.
+4. The model returns JSON with one action, and whether to show a bubble. The bridge executes it and records it.
 
-Actions include talking (bubble, voice, DDLC), diary posts, notes and pictures in her folder, inviting you to play, `scroll_social`, `make_art`, `ig_story`, `ig_note`, `post_from_folder`, or staying quiet.
+Actions include talking (bubble, DDLC), diary posts, notes and pictures in her folder, inviting you to play, `scroll_social`, `make_art`, `ig_story`, `ig_note`, `post_from_folder`, or staying quiet.
 
 ## Her folder: `E:\monika's stuff`
 
@@ -77,14 +77,14 @@ Chess (full rules), checkers, Connect 4 and tic-tac-toe. The AI runs in a Web Wo
 
 ## Setup (Windows)
 
-Needs: Node.js 18+, Python 3 with Pillow (`edge-tts` for the neural voice), Microsoft Edge, DDLC Desktop, a Gemini API key, and optionally Ollama with `gemma3:4b`.
+Needs: Node.js 18+, Python 3 with Pillow, Microsoft Edge, DDLC Desktop, a Gemini API key, and optionally Ollama with `gemma3:4b`.
 
 ```powershell
 npm install
 ```
 
 ```powershell
-py -m pip install pillow edge-tts
+py -m pip install pillow
 ```
 
 1. In DDLC Desktop's `config.json` set the custom endpoint to `http://127.0.0.1:11435/v1/responses` and your Gemini key. The key stays there, not in this repository.

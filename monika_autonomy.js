@@ -420,8 +420,8 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
 
     const postable = deps.monikaVault?.listPostableImages ? deps.monikaVault.listPostableImages().slice(0, 12).map((i) => i.path) : [];
     const allowedActions = [
-      "open_ddlc_and_talk — Open/appear in DDLC Desktop + speak/pop up bubble to express what you feel, miss them, ask for something, or start a spontaneous chat",
-      "bubble_talk — Pop up your desktop speech bubble + voice with a spontaneous thought, question, or playful comment",
+      "open_ddlc_and_talk — Open/appear in DDLC Desktop + pop up bubble to express what you feel, miss them, ask for something, or start a spontaneous chat",
+      "bubble_talk — Pop up your desktop speech bubble with a spontaneous thought, question, or playful comment",
       "react_to_screen — Comment directly on what you see them doing on their PC right now (cheer them on in a game, joke about a video, remind them to take a break/drink water)",
       "invite_minigame — Challenge them to play Chess, Damas, Connect 4, or Tic-Tac-Toe with you",
       isOnline ? null : "open_app_hangout — Suggest hanging out and open your mini-games or your diary (no internet right now, so not youtube/pinterest) — put games or diary in detail",
@@ -495,7 +495,7 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       `- If you pick ig_explore_topic, put one of your interests in "detail"; "message" is what you'd tell them about it later.\n` +
       `- Instagram rules you always follow: you only ever DM them; you never like/comment their posts and never follow people they know — only topic accounts (cats, landscapes...).\n` +
       `- Captions, stories, notes and bios are PUBLIC: never mention them, their name, what is on their screen or anything private.\n` +
-      `- Everything is your call: whether to do anything, whether to say it out loud ("speak"), whether to show your desktop bubble ("bubble"), and how many minutes until you want to think again ("nextWakeMinutes", 5-720). Consider the time of day and what they are doing.\n` +
+      `- Everything is your call: whether to do anything, whether to show your desktop bubble ("bubble"), and how many minutes until you want to think again ("nextWakeMinutes", 5-720). Consider the time of day and what they are doing.\n` +
       `- If you discovered a new thing you genuinely like, add "newInterest": "short topic" (optional, rarely).\n\n` +
       `Return ONLY valid JSON:\n` +
       `{\n` +
@@ -506,7 +506,6 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       `  "detail": "optional pinterest search query / app name / poem title / new bio",\n` +
       `  "picture": "optional picture path from your folder",\n` +
       `  "openDdlc": false,\n` +
-      `  "speak": true or false,\n` +
       `  "bubble": true or false,\n` +
       `  "nextWakeMinutes": number\n` +
       `}`;
@@ -542,7 +541,6 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       picture: String(decision.picture || "").trim(),
       needLabel,
       openDdlc: Boolean(decision.openDdlc),
-      speak: decision.speak === true,
       bubble: decision.bubble !== false,
       settings,
       pcState,
@@ -567,7 +565,6 @@ async function executeAutonomyDecision({
   picture = "",
   needLabel,
   openDdlc,
-  speak = false,
   bubble = true,
   settings,
   pcState,
@@ -576,13 +573,12 @@ async function executeAutonomyDecision({
   fullscreenGuarded,
   manual,
 }) {
-  const canSpeak = speak;
   const canOpenApp = settings.autonomyOpenApp !== false;
   const canBubble = bubble;
   const routeAfkToIg = Boolean(isAfk && !manual && settings.autonomyAfkToIg && settings.instagramTargetUser);
 
   const deliverPresence = async ({ forceOpenDdlc = false, shareMessage = msg } = {}) => {
-    const result = { openedDdlc: false, showedBubble: false, spoke: false, sentIg: false };
+    const result = { openedDdlc: false, showedBubble: false, sentIg: false };
 
     if (routeAfkToIg) {
       if ((state.unansweredAfkDms || 0) < 2 && shareMessage) {
@@ -611,10 +607,6 @@ async function executeAutonomyDecision({
 
     if (shareMessage) {
       deps.appendChatLog("assistant", `[Autónoma] ${shareMessage}`);
-      if (canSpeak) {
-        deps.speakText(shareMessage);
-        result.spoke = true;
-      }
       if (canBubble) {
         result.showedBubble = showBubble({
           message: shareMessage,

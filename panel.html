@@ -457,7 +457,7 @@
     <section id="tab-general" class="section">
       <div class="section-header">
         <h2>General</h2>
-        <p>Cómo se conecta y cómo suena su voz. Qué hace y cuándo lo decide ella.</p>
+        <p>Cómo se conecta. Qué hace y cuándo lo decide ella.</p>
       </div>
 
       <div class="card">
@@ -484,27 +484,6 @@
             <span>Usado cuando estás en modo Offline.</span>
           </div>
           <select id="ollamaModelSelect"></select>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title"><span>Voz</span></div>
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Voz elegida</strong>
-            <span>Auto detecta español e inglés automáticamente.</span>
-          </div>
-          <select id="voiceSelect"></select>
-        </div>
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Velocidad (<span id="rateVal">0</span>) y Volumen (<span id="volVal">100</span>%)</strong>
-          </div>
-          <div class="row" style="margin:0;">
-            <input type="range" id="rateRange" min="-5" max="5" step="1" value="0" />
-            <input type="range" id="volRange" min="10" max="100" step="5" value="100" />
-            <button class="btn btn-ghost" id="testVoiceBtn">Probar</button>
-          </div>
         </div>
       </div>
 
@@ -860,16 +839,6 @@
         `<option value="${m}" ${m === data.settings.ollamaModel ? "selected" : ""}>${m}</option>`
       ).join("");
 
-      document.getElementById("rateRange").value = data.settings.voiceRate ?? 0;
-      document.getElementById("rateVal").textContent = data.settings.voiceRate ?? 0;
-      document.getElementById("volRange").value = data.settings.voiceVolume ?? 100;
-      document.getElementById("volVal").textContent = data.settings.voiceVolume ?? 100;
-
-      const vSel = document.getElementById("voiceSelect");
-      vSel.innerHTML = (data.voices || ["auto"]).map((v) =>
-        `<option value="${v}" ${v === data.settings.voiceName ? "selected" : ""}>${v === "auto" ? "Automática (ES/EN)" : v}</option>`
-      ).join("");
-
       renderSaves(data.saves, data.settings.activeSaveSlot);
       renderTodos(data.todos || []);
       updateStatusPills(data.igDm, data.minecraft);
@@ -879,9 +848,6 @@
       const patch = {
         aiBackend: document.getElementById("backendSelect").value,
         ollamaModel: document.getElementById("ollamaModelSelect").value,
-        voiceName: document.getElementById("voiceSelect").value,
-        voiceRate: Number(document.getElementById("rateRange").value),
-        voiceVolume: Number(document.getElementById("volRange").value),
       };
       await api("/api/settings", { method: "POST", body: JSON.stringify(patch) });
       document.getElementById("sidebarStatus").textContent =
@@ -889,22 +855,13 @@
       toast("Guardado");
     }
 
-    ["backendSelect", "ollamaModelSelect", "voiceSelect", "rateRange", "volRange"]
+    ["backendSelect", "ollamaModelSelect"]
       .forEach((id) => document.getElementById(id).addEventListener("change", pushSettings));
 
     window.openMonikaFolder = async () => {
       const r = await api("/api/vault/open", { method: "POST", body: "{}" });
       toast(r.ok ? "Abriendo E:\\monika's stuff" : (r.error || "No se pudo abrir"));
     };
-
-    document.getElementById("rateRange").addEventListener("input", (e) => document.getElementById("rateVal").textContent = e.target.value);
-    document.getElementById("volRange").addEventListener("input", (e) => document.getElementById("volVal").textContent = e.target.value);
-
-    document.getElementById("testVoiceBtn").addEventListener("click", async () => {
-      const text = "¡Hola! Qué lindo escucharnos así, ¿cómo va tu día?";
-      await api("/api/test-voice", { method: "POST", body: JSON.stringify({ text }) });
-      toast("Probando voz...");
-    });
 
     // Instagram
     document.getElementById("igOpenLoginBtn").addEventListener("click", async () => {

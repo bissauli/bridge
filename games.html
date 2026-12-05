@@ -132,7 +132,6 @@
           </select>
         </div>
         <div class="side-row"><label><input type="checkbox" id="banterToggle" checked /> Monika AI banter</label></div>
-        <div class="side-row"><label><input type="checkbox" id="voiceToggle" checked /> Speak banter (TTS)</label></div>
         <div class="score">
           <div><strong id="scoreYou">0</strong>You</div>
           <div><strong id="scoreDraw">0</strong>Draws</div>
@@ -163,7 +162,7 @@
     const save = (key, value) => {
       try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
     };
-    const prefs = load("monikaGamePrefs", { game: "chess", level: "normal", lang: "", banter: true, voice: true, sound: true });
+    const prefs = load("monikaGamePrefs", { game: "chess", level: "normal", lang: "", banter: true, sound: true });
     const stats = load("monikaGameStats", {});
 
     /* ── Sound (synthesised, no files) ── */
@@ -515,7 +514,7 @@
         const res = await fetch("/api/game-comment", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ game: GAMES[M.game].name, event, details, language: $("langSelect").value, speak: $("voiceToggle").checked }),
+          body: JSON.stringify({ game: GAMES[M.game].name, event, details, language: $("langSelect").value }),
         });
         const data = await res.json();
         if (data.text && mine === generation) $("monikaText").textContent = data.text;
@@ -612,7 +611,7 @@
       save("monikaGamePrefs", prefs);
       soundLabel();
     });
-    for (const [id, key, prop] of [["difficultySelect", "level", "value"], ["langSelect", "lang", "value"], ["banterToggle", "banter", "checked"], ["voiceToggle", "voice", "checked"]]) {
+    for (const [id, key, prop] of [["difficultySelect", "level", "value"], ["langSelect", "lang", "value"], ["banterToggle", "banter", "checked"]]) {
       $(id)[prop] = prefs[key];
       $(id).addEventListener("change", () => {
         prefs[key] = $(id)[prop];

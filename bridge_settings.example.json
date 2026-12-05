@@ -5,8 +5,6 @@
   "browserEnabled": true,
   "pcControlEnabled": true,
   "visionEnabled": true,
-  "voiceEnabled": true,
-  "voiceEngine": "neural",
   "instagramTargetUser": "",
   "ddlcDir": "E:\\DDLCDesktop",
   "autonomyEnabled": true,

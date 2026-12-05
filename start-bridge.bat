@@ -1,5 +1,5 @@
 @echo off
-title Monika Bridge (Online/Offline + Vision + Voice + Save/Load + Games)
+title Monika Bridge (Online/Offline + Vision + Save/Load + Games)
 if exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" (
   powershell -NoProfile -Command "if (-not (Get-Process -Name ollama -ErrorAction SilentlyContinue)) { Start-Process -FilePath '%LOCALAPPDATA%\Programs\Ollama\ollama.exe' -ArgumentList 'serve' -WindowStyle Hidden }"
 )

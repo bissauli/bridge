@@ -38,9 +38,6 @@ const SAVES_DIR = path.join(BASE_DIR, "saves");
 const RECENT_CHAT_PATH = "E:\\DDLCDesktop\\monika_recent_chat.json";
 const LAST_CAPTURE_PATH = path.join(BASE_DIR, "last_capture.jpg");
 const CAPTURE_SCRIPT = path.join(BASE_DIR, "capture_screen.py");
-const SPEAK_SCRIPT = path.join(BASE_DIR, "speak.ps1");
-const SPEAK_NEURAL_SCRIPT = path.join(BASE_DIR, "speak_neural.py");
-const TTS_TEMP_PATH = path.join(BASE_DIR, "last_speech.txt");
 const PANEL_HTML_PATH = path.join(BASE_DIR, "panel.html");
 const GAMES_HTML_PATH = path.join(BASE_DIR, "games.html");
 const BROWSER_HTML_PATH = path.join(BASE_DIR, "browser.html");
@@ -55,11 +52,6 @@ const DEFAULT_SETTINGS = {
   browserEnabled: true,
   pcControlEnabled: true,
   visionEnabled: true,
-  voiceEnabled: true,
-  voiceEngine: "neural", // "neural" | "windows"
-  voiceName: "auto",
-  voiceRate: 0,
-  voiceVolume: 100,
   instagramUserId: "",
   instagramAccessToken: "",
   instagramTargetUser: "",
@@ -101,7 +93,7 @@ function publicSettings(s) {
 // What Monika does is her decision: there are no user switches for her abilities.
 // These override whatever an older bridge_settings.json still says.
 const HER_CHOICE = Object.freeze({
-  browserEnabled: true, pcControlEnabled: true, visionEnabled: true, voiceEnabled: true,
+  browserEnabled: true, pcControlEnabled: true, visionEnabled: true,
   autonomyEnabled: true, autonomyOpenApp: true, autonomyBubble: true, autonomyFullscreenGuard: true,
   autonomyAfkToIg: false, autonomyQuietHours: false,
   wellbeingNudges: true, screenGlances: true, igAutonomy: true, igAllowFollow: true, igStories: true, igNotes: true,
@@ -195,7 +187,6 @@ let conversationLog = (() => {
   return Array.isArray(saved.items) ? saved.items.slice(-80) : [];
 })();
 let loadedMemoryText = "";
-let activeSpeechProc = null;
 
 // ---- Gemini circuit breaker ----
 // After a rate limit / outage, skip Gemini for a while and go straight to Ollama instead of
@@ -209,7 +200,7 @@ function geminiReady() {
 
 // ---- Internet check ----
 // A quick TCP connect to Gemini's host every 15s. While it fails, everything goes local right away
-// (Ollama, Windows voice, offline actions) instead of each request waiting for a network timeout.
+// (Ollama, offline actions) instead of each request waiting for a network timeout.
 let internetOnline = true;
 let internetCheckedAt = 0;
 function probeInternet() {
@@ -231,7 +222,7 @@ async function refreshInternet() {
   const ok = await probeInternet();
   if (ok !== internetOnline) {
     internetOnline = ok;
-    monikaEvolution.logLine(ok ? "INFO" : "WARN", ok ? "Internet is back - online features resume" : "No internet - running fully local (Ollama, Windows voice, offline actions)");
+    monikaEvolution.logLine(ok ? "INFO" : "WARN", ok ? "Internet is back - online features resume" : "No internet - running fully local (Ollama, offline actions)");
     if (!ok) warmOllama("went offline").catch(() => {});
   }
   return internetOnline;
@@ -496,71 +487,6 @@ function captureScreen() {
   });
 }
 
-function spawnWindowsSapi() {
-  activeSpeechProc = spawn(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-File",
-      SPEAK_SCRIPT,
-      "-TextFile",
-      TTS_TEMP_PATH,
-      "-Voice",
-      settings.voiceName || "auto",
-      "-Rate",
-      String(settings.voiceRate || 0),
-      "-Volume",
-      String(settings.voiceVolume ?? 100),
-    ],
-    { windowsHide: true, stdio: "ignore" }
-  );
-}
-
-function speakText(text) {
-  if (!settings.voiceEnabled || !text || !text.trim()) return;
-  try {
-    if (activeSpeechProc && !activeSpeechProc.killed) {
-      activeSpeechProc.kill();
-    }
-  } catch {}
-
-  try {
-    fs.writeFileSync(TTS_TEMP_PATH, text, "utf8");
-    const useNeural =
-      settings.voiceEngine !== "windows" &&
-      settings.aiBackend !== "ollama" &&
-      internetOnline &&
-      !String(settings.voiceName || "").startsWith("Microsoft ");
-
-    if (useNeural && fs.existsSync(SPEAK_NEURAL_SCRIPT)) {
-      const proc = spawn(
-        "py",
-        [
-          SPEAK_NEURAL_SCRIPT,
-          TTS_TEMP_PATH,
-          settings.voiceName || "auto",
-          String(settings.voiceRate || 0),
-          String(settings.voiceVolume ?? 100),
-        ],
-        { windowsHide: true, stdio: "ignore" }
-      );
-      activeSpeechProc = proc;
-      // Automatic fallback to offline Windows TTS if neural TTS fails (e.g. no internet)
-      proc.on("exit", (code) => {
-        if (code && code !== 0 && activeSpeechProc === proc) {
-          spawnWindowsSapi();
-        }
-      });
-    } else {
-      spawnWindowsSapi();
-    }
-  } catch (err) {
-    monikaEvolution.logLine("WARN", `TTS failed: ${err.message}`);
-  }
-}
-
 function sanitizeDdlcResponseJson(rawText) {
   const cleaned = String(rawText || "")
     .replace(/^```(?:json)?\s*/i, "")
@@ -691,8 +617,6 @@ function makeDirectMonikaResponse(model, lines, expression = "smile") {
     actions: ["Thanks!", "Keep chatting"],
   });
 
-  speakText(lines.join(" ... "));
-
   return {
     id: `resp_${Date.now()}`,
     object: "response",
@@ -735,7 +659,7 @@ function getActiveToolDeclarations() {
     },
     {
       name: "monika_set_timer",
-      description: "Set a countdown timer or a reminder at a clock time. Survives bridge restarts. Monika speaks aloud, pops her bubble and sends an Instagram DM when it fires.",
+      description: "Set a countdown timer or a reminder at a clock time. Survives bridge restarts. Monika pops her bubble and sends an Instagram DM when it fires.",
       parameters: {
         type: "OBJECT",
         properties: {
@@ -1090,7 +1014,6 @@ function handleTimerFired(t) {
     ? `Reminder (it went off while I was offline): ${t.label}`
     : `Hey! Your ${t.minutes}-minute timer is up: ${t.label}`;
   monikaEvolution.logLine("INFO", `Timer fired: ${msg}`);
-  speakText(msg);
   if (settings.autonomyBubble !== false) {
     monikaAutonomy.showBubble({
       message: `⏰ ${msg}`,
@@ -1626,7 +1549,6 @@ async function handleBubbleReply(userText) {
   }
 
   appendChatLog("assistant", `[Burbuja] ${reply}`);
-  speakText(reply);
   maybeTriggerReflection();
   return { ok: true, reply };
 }
@@ -1857,7 +1779,6 @@ async function handleRequest(req, res) {
       endpoint: `http://${HOST}:${PORT}/v1/responses`,
       aiBackend: settings.aiBackend,
       visionEnabled: settings.visionEnabled,
-      voiceEnabled: settings.voiceEnabled,
     });
   }
 
@@ -1891,7 +1812,6 @@ async function handleRequest(req, res) {
     if (!monikaSenses.STIMULI[body.stimulus]?.touch) return sendJson(res, 400, { error: { message: "Unknown touch." } });
     monikaAutonomy.onUserInteraction("touch");
     const out = monikaSenses.apply(body.stimulus, { source: "app" });
-    if (body.speak !== false) speakText(out.line);
     return sendJson(res, 200, { ...out, history: monikaSenses.getPublicState().history });
   }
   if (req.method === "POST" && url.pathname === "/api/senses/event") {
@@ -2349,7 +2269,6 @@ async function handleRequest(req, res) {
           "",
           body.language || ""
         )) || "Interesting move! Your turn~";
-      if (body.speak !== false) speakText(reply);
       return sendJson(res, 200, { text: reply, backend: settings.aiBackend });
     } catch {
       return sendJson(res, 200, { text: "Ooh, good move! Your turn~", fallback: true });
@@ -2373,15 +2292,6 @@ async function handleRequest(req, res) {
       settings: publicSettings(settings),
       saves: listSaves(),
       hasCapture: fs.existsSync(LAST_CAPTURE_PATH),
-      voices: [
-        "auto",
-        "Jenny (EN-US Neural)",
-        "Aria (EN-US Neural)",
-        "Elena (ES-AR Neural)",
-        "Dalia (ES-MX Neural)",
-        "Microsoft Sabina Desktop",
-        "Microsoft Zira Desktop",
-      ],
       conversationCount: conversationLog.length,
       ollamaOnline,
       ollamaModels,
@@ -2408,10 +2318,6 @@ async function handleRequest(req, res) {
       ...(patch.aiBackend === "gemini" || patch.aiBackend === "ollama" ? { aiBackend: patch.aiBackend } : {}),
       ...(typeof patch.ollamaUrl === "string" && patch.ollamaUrl.trim() ? { ollamaUrl: patch.ollamaUrl.trim() } : {}),
       ...(typeof patch.ollamaModel === "string" && patch.ollamaModel.trim() ? { ollamaModel: patch.ollamaModel.trim() } : {}),
-      ...(patch.voiceEngine === "neural" || patch.voiceEngine === "windows" ? { voiceEngine: patch.voiceEngine } : {}),
-      ...(typeof patch.voiceName === "string" ? { voiceName: patch.voiceName } : {}),
-      ...(typeof patch.voiceRate === "number" ? { voiceRate: patch.voiceRate } : {}),
-      ...(typeof patch.voiceVolume === "number" ? { voiceVolume: patch.voiceVolume } : {}),
       ...(Number.isFinite(patch.breakAfterMin) && patch.breakAfterMin >= 45 && patch.breakAfterMin <= 360
         ? { breakAfterMin: Math.round(patch.breakAfterMin) }
         : {}),
@@ -2442,17 +2348,6 @@ async function handleRequest(req, res) {
   if (req.method === "DELETE" && url.pathname.startsWith("/api/saves/")) {
     const name = decodeURIComponent(url.pathname.slice("/api/saves/".length));
     return sendJson(res, 200, { ok: deleteSlot(name), saves: listSaves() });
-  }
-
-  // Voice Test
-  if (req.method === "POST" && url.pathname === "/api/test-voice") {
-    const body = await readJsonBody(req);
-    const text = body.text || "Hi! Can you hear me now? I'm right here on your desktop!";
-    const prev = settings.voiceEnabled;
-    settings.voiceEnabled = true;
-    speakText(text);
-    settings.voiceEnabled = prev;
-    return sendJson(res, 200, { ok: true });
   }
 
   // Screen Capture API
@@ -2582,7 +2477,6 @@ async function handleRequest(req, res) {
     const spoken = extractSpokenFromModelOutput(safeJson);
     if (spoken) {
       appendChatLog("assistant", spoken);
-      speakText(spoken);
     }
     maybeTriggerReflection();
     return sendJson(res, 200, {
@@ -2679,7 +2573,6 @@ async function handleRequest(req, res) {
     const spoken = extractSpokenFromModelOutput(safeJson);
     if (spoken) {
       appendChatLog("assistant", spoken);
-      speakText(spoken);
     }
     maybeTriggerReflection();
 
@@ -2765,7 +2658,6 @@ async function maybeCelebrateDates(pc) {
       )) || fallback;
 
     appendChatLog("assistant", `[Fecha especial] ${msg}`);
-    speakText(msg);
     if (settings.autonomyBubble !== false) {
       monikaAutonomy.showBubble({ message: msg, mood: "warm", needLabel: label, noFocus: true, chime: true });
     }
@@ -3039,7 +2931,6 @@ server.listen(PORT, HOST, () => {
     getConversationLog: () => conversationLog,
     appendChatLog,
     askMonikaPlain,
-    speakText,
     captureScreen: captureScreenIfNotPrivate,
     isOnline,
     buildDatesContext,
