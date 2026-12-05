@@ -1,0 +1,451 @@
+diff --git a/DDLCDesktop/include/behaviour/bridge_link.h b/DDLCDesktop/include/behaviour/bridge_link.h
+new file mode 100644
+index 0000000..1cff6a1
+--- /dev/null
++++ b/DDLCDesktop/include/behaviour/bridge_link.h
+@@ -0,0 +1,225 @@
++#pragma once
++
++// Polls the local Monika bridge for things she says on her own.
++// The network runs on its own thread; the game thread only touches the queue.
++
++#include <atomic>
++#include <chrono>
++#include <deque>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <vector>
++
++#include <curl/curl.h>
++#include <nlohmann/json.hpp>
++
++class bridge_link {
++public:
++	struct message {
++		std::string expression;
++		std::vector<std::string> lines;
++		std::chrono::steady_clock::time_point received;
++		bool answers_touch = false;
++		bool requested_page = false; // text you asked to read, not something she is saying now
++	};
++
++	~bridge_link() {
++		stop_ = true;
++		if (worker_.joinable()) worker_.join();
++	}
++
++	// endpoint is the configured custom endpoint. Only a loopback bridge is polled.
++	void start(const std::string& endpoint) {
++		const std::string suffix = "/v1/responses";
++		const bool local = endpoint.rfind("http://127.0.0.1:", 0) == 0 || endpoint.rfind("http://localhost:", 0) == 0;
++		if (worker_.joinable() || !local || !endpoint.ends_with(suffix)) return;
++		const std::string base = endpoint.substr(0, endpoint.size() - suffix.size());
++		url_ = base + "/api/game/outbox";
++		touch_url_ = base + "/api/senses/touch";
++		page_url_ = base + "/api/game/page?name=";
++		action_url_ = base + "/api/game/action";
++		worker_ = std::thread([this]() { run(); });
++	}
++
++	// Call every frame she can be seen. Polling stops soon after the calls stop.
++	void alive() { last_alive_ = now_ms(); }
++
++	// You touched her. Her answer arrives through pop(). id must be a plain word.
++	void touch(const std::string& id) {
++		std::lock_guard<std::mutex> lock(mutex_);
++		pending_touch_ = id;
++	}
++
++	bool next_answers_touch() {
++		std::lock_guard<std::mutex> lock(mutex_);
++		return !queue_.empty() && queue_.front().answers_touch;
++	}
++
++	// name must be a plain word. The page arrives through pop().
++	void request_page(const std::string& name) {
++		std::lock_guard<std::mutex> lock(mutex_);
++		pending_page_ = name;
++	}
++
++	// A settings action. id must be a plain word. The answer arrives through pop() like a page.
++	void action(const std::string& id) {
++		std::lock_guard<std::mutex> lock(mutex_);
++		pending_action_ = id;
++	}
++
++	bool next_is_page() {
++		std::lock_guard<std::mutex> lock(mutex_);
++		return !queue_.empty() && queue_.front().requested_page;
++	}
++
++	bool pop(message& out) {
++		std::lock_guard<std::mutex> lock(mutex_);
++		while (!queue_.empty()) {
++			out = std::move(queue_.front());
++			queue_.pop_front();
++			if (std::chrono::steady_clock::now() - out.received < std::chrono::minutes(10)) return true;
++		}
++		return false;
++	}
++
++private:
++	static long long now_ms() {
++		return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++	}
++	static size_t write(void* data, size_t size, size_t count, std::string* out) {
++		if (out->size() > 65536) return 0;
++		out->append(static_cast<char*>(data), size * count);
++		return size * count;
++	}
++
++	void run() {
++		CURL* curl = curl_easy_init();
++		if (!curl) return;
++		std::string body;
++		curl_easy_setopt(curl, CURLOPT_URL, url_.c_str());
++		curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 1500L);
++		curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
++		curl_easy_setopt(curl, CURLOPT_PROXY, "");
++		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &bridge_link::write);
++		curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
++		curl_slist* headers = curl_slist_append(nullptr, "Content-Type: application/json");
++		int ticks = 0;
++		while (!stop_) {
++			const std::string id = take(pending_touch_);
++			const std::string page = take(pending_page_);
++			const std::string act = take(pending_action_);
++			if (!act.empty()) {
++				const std::string payload = "{\"action\":\"" + act + "\"}";
++				body.clear();
++				curl_easy_setopt(curl, CURLOPT_URL, action_url_.c_str());
++				curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
++				curl_easy_setopt(curl, CURLOPT_POSTFIELDS, payload.c_str());
++				curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 15000L); // opening a browser window is slow
++				if (curl_easy_perform(curl) == CURLE_OK) read_page(body);
++				curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 1500L);
++				curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
++				curl_easy_setopt(curl, CURLOPT_HTTPHEADER, nullptr);
++				curl_easy_setopt(curl, CURLOPT_URL, url_.c_str());
++			}
++			if (!page.empty()) {
++				const std::string url = page_url_ + page;
++				body.clear();
++				curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
++				if (curl_easy_perform(curl) == CURLE_OK) read_page(body);
++				curl_easy_setopt(curl, CURLOPT_URL, url_.c_str());
++			}
++			if (!id.empty()) {
++				const std::string payload = "{\"stimulus\":\"" + id + "\"}";
++				body.clear();
++				curl_easy_setopt(curl, CURLOPT_URL, touch_url_.c_str());
++				curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
++				curl_easy_setopt(curl, CURLOPT_POSTFIELDS, payload.c_str());
++				if (curl_easy_perform(curl) == CURLE_OK) read_touch(body);
++				curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
++				curl_easy_setopt(curl, CURLOPT_HTTPHEADER, nullptr);
++				curl_easy_setopt(curl, CURLOPT_URL, url_.c_str());
++			}
++			else if (ticks <= 0 && now_ms() - last_alive_ < 2000) {
++				body.clear();
++				if (curl_easy_perform(curl) == CURLE_OK) read(body);
++				ticks = 20;
++			}
++			ticks--;
++			std::this_thread::sleep_for(std::chrono::milliseconds(100));
++		}
++		curl_slist_free_all(headers);
++		curl_easy_cleanup(curl);
++	}
++
++	std::string take(std::string& pending) {
++		std::lock_guard<std::mutex> lock(mutex_);
++		std::string value;
++		value.swap(pending);
++		return value;
++	}
++
++	void read_page(const std::string& body) {
++		try {
++			const auto json = nlohmann::json::parse(body);
++			message msg;
++			msg.expression = json.value("expression", "a");
++			msg.lines = json.at("lines").get<std::vector<std::string>>();
++			if (msg.lines.empty()) return;
++			msg.received = std::chrono::steady_clock::now();
++			msg.requested_page = true;
++			std::lock_guard<std::mutex> lock(mutex_);
++			queue_.push_front(std::move(msg));
++		}
++		catch (const nlohmann::json::exception&) {
++		}
++	}
++
++	void read_touch(const std::string& body) {
++		try {
++			const auto json = nlohmann::json::parse(body);
++			message msg;
++			msg.lines = { json.at("line").get<std::string>() };
++			const std::string mood = json.contains("mood") && json["mood"].is_string() ? json["mood"].get<std::string>() : "";
++			msg.expression = json.value("refused", false) || mood == "hurt" ? "o" :
++				mood == "playful" || mood == "happy" ? "k" : mood == "cozy" ? "q" : "e";
++			msg.received = std::chrono::steady_clock::now();
++			msg.answers_touch = true;
++			std::lock_guard<std::mutex> lock(mutex_);
++			queue_.push_front(std::move(msg));
++		}
++		catch (const nlohmann::json::exception&) {
++		}
++	}
++
++	void read(const std::string& body) {
++		try {
++			const auto json = nlohmann::json::parse(body);
++			for (const auto& item : json.at("messages")) {
++				message msg;
++				msg.expression = item.value("expression", "a");
++				msg.lines = item.value("lines", std::vector<std::string>{});
++				msg.received = std::chrono::steady_clock::now();
++				if (msg.lines.empty()) continue;
++				std::lock_guard<std::mutex> lock(mutex_);
++				queue_.push_back(std::move(msg));
++			}
++		}
++		catch (const nlohmann::json::exception&) {
++			// an older bridge answers with something else: ignore it
++		}
++	}
++
++	std::string url_;
++	std::string touch_url_;
++	std::string pending_touch_;
++	std::string page_url_;
++	std::string pending_page_;
++	std::string action_url_;
++	std::string pending_action_;
++	std::thread worker_;
++	std::atomic<bool> stop_{ false };
++	std::atomic<long long> last_alive_{ 0 };
++	std::mutex mutex_;
++	std::deque<message> queue_;
++};
+diff --git a/DDLCDesktop/include/behaviour/character_logic.h b/DDLCDesktop/include/behaviour/character_logic.h
+index 0062c0e..389d44c 100644
+--- a/DDLCDesktop/include/behaviour/character_logic.h
++++ b/DDLCDesktop/include/behaviour/character_logic.h
+@@ -4,6 +4,7 @@
+ #include <memory>
+ #include <string>
+ 
++#include <behaviour/bridge_link.h>
+ #include <behaviour/character_interaction.h>
+ #include <ai/character_ai.h>
+ #include <config/config.h>
+@@ -122,6 +123,21 @@ private:
+ 
+     void begin_think(const character_interaction& interaction);
+ 
++    // things she says on her own, delivered by the local bridge
++    bridge_link bridge_;
++    void show_own_message();
++
++    // touching her: stroke her head, or right-click for the rest
++    bool can_touch() const;
++    void touch_her(const char* id);
++    void on_stroke();
++    void show_touch_menu();
++    int stroke_x_ = 0;
++    int stroke_dir_ = 0;
++    int stroke_turns_ = 0;
++    unsigned long long stroke_start_ = 0;
++    unsigned long long last_touch_ = 0;
++
+     void display_think();
+     void display_current_interaction();
+     void advance_interaction();
+diff --git a/DDLCDesktop/include/core/window.h b/DDLCDesktop/include/core/window.h
+index 6a52bb7..6c30bfe 100644
+--- a/DDLCDesktop/include/core/window.h
++++ b/DDLCDesktop/include/core/window.h
+@@ -45,6 +45,7 @@ public:
+ 	// events
+ 	std::vector<std::function<int()>> on_mouse_click;
+ 	std::vector<std::function<int()>> on_mouse_move;
++	std::vector<std::function<int()>> on_mouse_right_click;
+ 
+ 	inline renderer* get_renderer() const { return renderer_; }
+ 
+diff --git a/DDLCDesktop/src/behaviour/character_logic.cpp b/DDLCDesktop/src/behaviour/character_logic.cpp
+index 8fea1d8..49213be 100644
+--- a/DDLCDesktop/src/behaviour/character_logic.cpp
++++ b/DDLCDesktop/src/behaviour/character_logic.cpp
+@@ -67,6 +67,15 @@ character_logic::character_logic(widget* widget) {
+ 	ai = new character_ai();
+ 	ai->set_repository(repo);
+ 
++	window_->on_mouse_move.push_back([this]() {
++		on_stroke();
++		return 0;
++	});
++	window_->on_mouse_right_click.push_back([this]() {
++		show_touch_menu();
++		return 0;
++	});
++
+ 	window_->on_mouse_click.push_back([this]() {
+ 		character_interaction interaction(character_interaction::kind::CLICK);
+ 		handle_interaction(interaction);
+@@ -123,6 +132,12 @@ void character_logic::tick(float delta_time) {
+ 		return;
+ 	}
+ 
++	if (IsWindowVisible(window_->get_handle()) && current_menu_ == menu_state::MAIN && character_ == ddlc_character::MONIKA && config_->api == api::CUSTOM) {
++		bridge_.start(config_->custom_endpoint);
++		bridge_.alive();
++		show_own_message();
++	}
++
+ 	if (current_menu_ != menu_state::MAIN) {
+ 		if (state_ == logic_state::AWAITING_INPUT_SETTINGS && settings_input_.active) {
+ 			std::string full = settings_input_.prompt + settings_input_.buffer + "_";
+@@ -209,6 +224,120 @@ void character_logic::tick(float delta_time) {
+ 
+ 	visuals->tick(delta_time);
+ }
++bool character_logic::can_touch() const {
++	if (paused_ || visuals->in_popup() || current_menu_ != menu_state::MAIN) return false;
++	if (character_ != ddlc_character::MONIKA || config_->api != api::CUSTOM) return false;
++	if (error_state_ != error_state::NONE || in_setup_ || in_update_) return false;
++	return state_ != logic_state::THINKING;
++}
++
++void character_logic::touch_her(const char* id) {
++	const unsigned long long now = GetTickCount64();
++	if (!can_touch() || now - last_touch_ < 4000) return;
++	last_touch_ = now;
++	repo->save_message("user", "[" + ai->now_str() + "] " + ai->get_user_name() + " touched Monika (" + id + ").", (int)character_);
++	bridge_.touch(id);
++}
++
++// A headpat is the mouse going back and forth over her head with no button held.
++void character_logic::on_stroke() {
++	const float x = window_->mouse_x_normalized();
++	const float y = window_->mouse_y_normalized();
++	const int px = window_->mouse_x();
++	const bool on_head = x > 0.32f && x < 0.68f && y > 0.06f && y < 0.42f;
++	if (!on_head || (GetKeyState(VK_LBUTTON) & 0x8000)) {
++		stroke_turns_ = 0;
++		stroke_dir_ = 0;
++		stroke_x_ = px;
++		return;
++	}
++	const int dx = px - stroke_x_;
++	if (abs(dx) < window_->size() / 40) return;
++	stroke_x_ = px;
++	const int dir = dx > 0 ? 1 : -1;
++	const unsigned long long now = GetTickCount64();
++	if (stroke_turns_ == 0 || now - stroke_start_ > 2000) {
++		stroke_turns_ = 1;
++		stroke_start_ = now;
++	}
++	else if (dir != stroke_dir_) {
++		stroke_turns_++;
++	}
++	stroke_dir_ = dir;
++	if (stroke_turns_ >= 5) {
++		stroke_turns_ = 0;
++		touch_her("headpat");
++	}
++}
++
++void character_logic::show_touch_menu() {
++	if (!can_touch()) return;
++	static const struct { const char* id; const wchar_t* label; } touches[] = {
++		{ "headpat", L"Caricia en la cabeza" }, { "hug", L"Abrazo" }, { "hold_hand", L"Tomar la mano" },
++		{ "tea", L"Un t\u00E9" }, { "chocolate", L"Chocolate" }, { "blanket", L"Manta" },
++		{ "tickle", L"Cosquillas" }, { "poke", L"Toquecito" }, { "pinch", L"Pellizco" },
++		{ "flick", L"Tincazo en la frente" },
++	};
++	HMENU menu = CreatePopupMenu();
++	if (!menu) return;
++	for (int i = 0; i < (int)std::size(touches); i++) AppendMenuW(menu, MF_STRING, i + 1, touches[i].label);
++	AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
++	AppendMenuW(menu, MF_STRING, 100, L"Su diario");
++	AppendMenuW(menu, MF_STRING, 101, L"Su día");
++	HMENU settings = CreatePopupMenu(); // destroyed together with its parent menu
++	static const struct { const char* id; const wchar_t* label; } actions[] = {
++		{ "status", L"Ver ajustes actuales" }, { "ai_online", L"IA: online (Gemini)" }, { "ai_offline", L"IA: sin internet (Ollama)" },
++		{ "window_secondary", L"Su ventana: monitor secundario" }, { "window_primary", L"Su ventana: monitor principal" },
++		{ "window_hidden", L"Su ventana: oculta" }, { "instagram_login", L"Abrir Instagram para iniciar sesi\u00F3n" },
++		{ "reminders", L"Fechas y recordatorios" },
++	};
++	if (settings) {
++		for (int i = 0; i < (int)std::size(actions); i++) AppendMenuW(settings, MF_STRING, 200 + i, actions[i].label);
++		AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(settings), L"Ajustes de Monika");
++	}
++	POINT at;
++	GetCursorPos(&at);
++	SetForegroundWindow(window_->get_handle());
++	const int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, at.x, at.y, 0, window_->get_handle(), nullptr);
++	DestroyMenu(menu);
++	if (chosen > 0 && chosen <= (int)std::size(touches)) touch_her(touches[chosen - 1].id);
++	else if (chosen == 100) bridge_.request_page("diary");
++	else if (chosen == 101) bridge_.request_page("day");
++	else if (chosen >= 200 && chosen < 200 + (int)std::size(actions)) bridge_.action(actions[chosen - 200].id);
++}
++
++// Waits until she is not mid-sentence and you are not in the middle of typing.
++void character_logic::show_own_message() {
++	// a reply to a touch may replace a line she has already finished saying
++	const bool finished_line = state_ == logic_state::TALKING && !visuals->is_speaking() &&
++		interaction_index_ + 1 >= current_state.interactions.size() && bridge_.next_answers_touch();
++	const bool asked_page = state_ == logic_state::TALKING && bridge_.next_is_page();
++	const bool free = asked_page || finished_line || state_ == logic_state::IDLE || state_ == logic_state::AWAITING_CHOICE ||
++		(state_ == logic_state::AWAITING_INPUT && live_input_buffer_.empty());
++	if (!free || error_state_ != error_state::NONE || in_setup_ || in_update_) return;
++
++	bridge_link::message msg;
++	if (!bridge_.pop(msg)) return;
++	if (state_ == logic_state::AWAITING_INPUT) input::end_input_recording();
++
++	// keep the current choices, so you can answer once she is done
++	current_state.interactions.clear();
++	nlohmann::json history = nlohmann::json::array();
++	for (const auto& line : msg.lines) {
++		current_state.interactions.push_back({ line, msg.expression, "1", "1" });
++		history.push_back({ {"saying", line} });
++	}
++	if (!msg.requested_page) {
++		repo->save_message("assistant", nlohmann::json{ {"interactions", history} }.dump(), (int)character_);
++	}
++
++	input_mode_btn_disabled_ = true;
++	state_ = logic_state::TALKING;
++	interaction_index_ = 0;
++	visuals->set_chars_per_second(50.0f);
++	display_current_interaction();
++}
++
+ void character_logic::awake() {
+ 	if (in_setup_) {
+ 		show_setup(setup_step_);
+diff --git a/DDLCDesktop/src/core/window.cpp b/DDLCDesktop/src/core/window.cpp
+index 7ff96dd..bbe5a67 100644
+--- a/DDLCDesktop/src/core/window.cpp
++++ b/DDLCDesktop/src/core/window.cpp
+@@ -275,6 +275,15 @@ LRESULT window::wnd_proc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
+ 
+ 		return 0;
+ 	}
++	case WM_RBUTTONUP:
++	{
++		if (win) {
++			win->mouse_x_ = GET_X_LPARAM(lParam);
++			win->mouse_y_ = GET_Y_LPARAM(lParam);
++			win->invoke(win->on_mouse_right_click);
++		}
++		return 0;
++	}
+ 	case WM_SIZE: {
+ 		if (win->renderer_) {
+ 			int x = LOWORD(lParam);

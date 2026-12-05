@@ -41,9 +41,9 @@ The game only talks to a loopback custom endpoint, and only for Monika. Changing
 
 Lines are at most 150 characters with no emoji (`splitLines` in `monika_game.js`). `expression` is the game's sprite code. Polling the outbox is how the bridge knows the game is there; otherwise it falls back to the desktop bubble.
 
-## The game source is not in this repo
+## The game source
 
-It is a modified copy of [swzldev/DDLCDesktop](https://github.com/swzldev/DDLCDesktop) (MIT, C++20, Windows), kept on the owner's PC. The modifications are not committed or published yet. If you do not have that folder, do not guess at game code or invent its changes: ask the owner.
+It is a modified copy of [swzldev/DDLCDesktop](https://github.com/swzldev/DDLCDesktop) (MIT, C++20, Windows), kept on the owner's PC. Our changes are in `game-patch/ddlc-desktop.patch`; `game-patch/README.md` says how to apply and build it. Read the patched source before touching the game, and regenerate the patch after changing it.
 
 Changes there so far: `include/behaviour/bridge_link.h` (network thread and message queue), `character_logic` (her own messages, headpat by stroking her head, right-click menu), `window` (right-click event). Build: Visual Studio 2026 C++ tools, `curl` and `nlohmann-json` from vcpkg (`x64-windows`), Release x64. Keep network calls off the game thread. Build into a separate folder and leave the installed game untouched.
 
