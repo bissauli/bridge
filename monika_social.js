@@ -231,7 +231,7 @@ async function publishPost({ imagePath, caption = "", publicUrl = "", mode = "",
   requireCap("posts");
   const where = await resolveMode(mode, { autonomous });
   const out = await exclusive(async () => {
-    if (monikaInstagram.getStatus().connected && publicUrl) return monikaInstagram.publishPhoto({ imageUrl: publicUrl, caption });
+    if (monikaInstagram.getStatus().connected && monikaInstagram.canPublishUrl(publicUrl)) return monikaInstagram.publishPhoto({ imageUrl: publicUrl, caption });
     await ig.withLock(() => showPage("instagram", where));
     return ig.publishPostInBrowser({ imagePath, caption });
   });

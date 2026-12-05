@@ -52,7 +52,7 @@ const DEFAULT_SETTINGS = {
   browserEnabled: true,
   pcControlEnabled: true,
   visionEnabled: true,
-  instagramUserId: "",
+  instagramTokenRefreshedAt: 0,
   instagramAccessToken: "",
   instagramTargetUser: "",
   ddlcDir: "E:\\DDLCDesktop",
@@ -2170,10 +2170,9 @@ async function handleRequest(req, res) {
   }
   if (req.method === "POST" && url.pathname === "/api/instagram/connect") {
     const body = await readJsonBody(req);
-    const uid = (body.userId || settings.instagramUserId || "me").trim();
     const tok = (body.accessToken || settings.instagramAccessToken || "").trim();
-    const st = await monikaInstagram.connect(uid, tok);
-    settings.instagramUserId = st.userId;
+    const st = await monikaInstagram.connect(tok, settings.instagramTargetUser);
+    if (tok !== settings.instagramAccessToken) settings.instagramTokenRefreshedAt = Date.now();
     settings.instagramAccessToken = tok;
     saveSettings(settings);
     return sendJson(res, 200, { ok: true, status: st });
@@ -2182,6 +2181,11 @@ async function handleRequest(req, res) {
     settings.instagramAccessToken = "";
     saveSettings(settings);
     return sendJson(res, 200, { ok: true, status: monikaInstagram.disconnect() });
+  }
+  if (req.method === "POST" && url.pathname === "/api/instagram/dm") {
+    const body = await readJsonBody(req);
+    // The recipient is always the saved owner handle.
+    return sendJson(res, 200, await monikaInstagram.sendOwnerDm(settings.instagramTargetUser, body.text));
   }
   if (req.method === "POST" && url.pathname === "/api/instagram/publish") {
     const body = await readJsonBody(req);
@@ -2199,6 +2203,8 @@ async function handleRequest(req, res) {
         `Write a warm, cute Instagram caption (1-2 sentences + 3 hashtags) for a Pinterest photo about: "${query || "a cozy moment"}". Plain text only.`,
         110
       ));
+    const unsafe = monikaSocial.checkPublicText(caption);
+    if (unsafe) throw new Error(`Not published: ${unsafe}.`);
     const resIg = await monikaInstagram.publishPhoto({ imageUrl: publicUrl, caption });
     monikaStudio.createDiaryPost({
       caption,
@@ -2935,13 +2941,27 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+async function refreshInstagramToken() {
+  try {
+    const token = await monikaInstagram.refreshIfDue(settings.instagramTokenRefreshedAt);
+    if (!token) return;
+    settings.instagramAccessToken = token;
+    settings.instagramTokenRefreshedAt = Date.now();
+    saveSettings(settings);
+  } catch (e) {
+    monikaEvolution.logLine("WARN", `Instagram token refresh failed: ${e.message}`);
+  }
+}
+
 server.listen(PORT, HOST, () => {
   console.log(`DDLC Desktop Monika Bridge listening on http://${HOST}:${PORT}`);
   if (settings.instagramAccessToken) {
-    monikaInstagram.connect(settings.instagramUserId || "me", settings.instagramAccessToken).catch((e) => {
-      monikaEvolution.logLine("WARN", `Instagram Graph auto-connect failed: ${e.message}`);
-    });
+    monikaInstagram
+      .connect(settings.instagramAccessToken, settings.instagramTargetUser)
+      .then(refreshInstagramToken)
+      .catch((e) => monikaEvolution.logLine("WARN", `Instagram API auto-connect failed: ${e.message}`));
   }
+  setInterval(refreshInstagramToken, 24 * 3600 * 1000).unref();
   // Auto-restore latest autosave context on boot if recent chat log is empty (never clobber live chat_sessions.json!)
   if (conversationLog.length === 0 && fs.existsSync(path.join(SAVES_DIR, "autosave_latest.json"))) {
     try {
