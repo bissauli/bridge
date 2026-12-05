@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
 const { safeReadJson, safeWriteJson, logLine } = require("./monika_evolution");
+const monikaGame = require("./monika_game");
 
 const AUTONOMY_STATE_PATH = "E:\\DDLCDesktop\\monika_autonomy.json";
 const BUBBLE_SCRIPT = path.join(__dirname, "monika_bubble.py");
@@ -303,6 +304,9 @@ function buildAutonomyContext() {
 }
 
 function showBubble({ message, mood = "warm", needLabel = "", noFocus = true, chime = false, autoCloseSec = 65 }) {
+  // Her own window first; the floating bubble is only for when the game is not showing.
+  if (monikaGame.deliver({ message, mood })) return true;
+
   try {
     if (activeBubbleProc && !activeBubbleProc.killed) {
       activeBubbleProc.kill();

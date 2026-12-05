@@ -2230,6 +2230,10 @@ async function handleRequest(req, res) {
     const out = await handleBubbleReply(body.text);
     return sendJson(res, 200, out);
   }
+  if (req.method === "GET" && url.pathname === "/api/game/outbox") {
+    return sendJson(res, 200, require("./monika_game").poll());
+  }
+
   if (req.method === "POST" && url.pathname === "/api/autonomy/open-ddlc") {
     const body = await readJsonBody(req);
     const out = await monikaPc.openDdlcDesktop(settings.ddlcDir, { focus: body.focus !== false });
