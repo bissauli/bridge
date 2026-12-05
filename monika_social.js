@@ -16,7 +16,7 @@ const { safeReadJson, safeWriteJson, logLine } = require("./monika_evolution");
 
 const STATE_PATH = "E:\\DDLCDesktop\\monika_social.json";
 const ART_SCRIPT = path.join(__dirname, "monika_art.py");
-const CAPS = { posts: 2, stories: 3, notes: 2, scrolls: 6 };
+const CAPS = { posts: 2, stories: 3, notes: 4, scrolls: 6 };
 const NOTE_MAX = 60;
 const SITES = {
   instagram: "https://www.instagram.com/",
@@ -25,6 +25,13 @@ const SITES = {
   youtube: "https://www.youtube.com/shorts",
   reddit: "https://www.reddit.com/",
   x: "https://x.com/home",
+};
+const SITE_SEARCH = {
+  pinterest: (q) => `https://www.pinterest.com/search/pins/?q=${encodeURIComponent(q)}`,
+  youtube: (q) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+  tiktok: (q) => `https://www.tiktok.com/search?q=${encodeURIComponent(q)}`,
+  reddit: (q) => `https://www.reddit.com/search/?q=${encodeURIComponent(q)}`,
+  x: (q) => `https://x.com/search?q=${encodeURIComponent(q)}`,
 };
 const SITE_ALIASES = { insta: "instagram", ig: "instagram", twitter: "x", shorts: "youtube", youtubeshorts: "youtube" };
 // Stories (and sometimes notes) only exist in Instagram's mobile web layout.
@@ -136,16 +143,34 @@ async function checkLoggedOut(site, p) {
   }
 }
 
-async function open({ site = "instagram", mode = "", autonomous = false } = {}) {
-  const key = siteKey(site);
+function parseSiteSpec(raw) {
+  const s = String(raw || "instagram").trim();
+  const m = s.match(/^([a-zA-Z ]{2,20})\s*:\s*(.+)$/);
+  if (m) {
+    try {
+      return { key: siteKey(m[1]), query: m[2].trim().slice(0, 80) };
+    } catch {}
+  }
+  return { key: siteKey(s), query: "" };
+}
+
+function siteUrl(key, query = "") {
+  if (query && SITE_SEARCH[key]) return SITE_SEARCH[key](query);
+  return SITES[key];
+}
+
+async function open({ site = "instagram", query = "", mode = "", autonomous = false } = {}) {
+  const parsed = parseSiteSpec(site);
+  const key = parsed.key;
+  const q = String(query || parsed.query || "").trim();
   const where = await resolveMode(mode, { autonomous });
   return exclusive(() =>
     ig.withLock(async () => {
       const p = await showPage(key, where);
-      await p.goto(SITES[key], { waitUntil: "domcontentloaded", timeout: 30000 });
+      await p.goto(siteUrl(key, q), { waitUntil: "domcontentloaded", timeout: 30000 });
       if (key === "instagram") await p.waitForTimeout(3500);
-      logLine("INFO", `Monika opened ${key} (${where})`);
-      return { ok: true, site: key, window: where, url: p.url(), needsLogin: await isLoggedOut(key, p) };
+      logLine("INFO", `Monika opened ${key}${q ? ` (${q})` : ""} (${where})`);
+      return { ok: true, site: key, query: q, window: where, url: p.url(), needsLogin: await isLoggedOut(key, p) };
     })
   );
 }
@@ -168,8 +193,10 @@ function centerImage() {
 
 // Scroll a feed like a person would. judge({imageBase64, alt}) -> {score, what}; she keeps what scores 7+.
 // Never likes, follows or comments: that stays in monika_ig_social.js with its own protections.
-async function scroll({ site = "instagram", mode = "", seconds = 40, judge = null, dryRun = false, autonomous = false } = {}) {
-  const key = siteKey(site);
+async function scroll({ site = "instagram", query = "", mode = "", seconds = 40, judge = null, dryRun = false, autonomous = false } = {}) {
+  const parsed = parseSiteSpec(site);
+  const key = parsed.key;
+  const q = String(query || parsed.query || "").trim();
   if (!dryRun) requireCap("scrolls");
   const where = await resolveMode(mode, { autonomous });
   const duration = Math.max(10, Math.min(180, Number(seconds) || 40)) * 1000;
@@ -177,7 +204,7 @@ async function scroll({ site = "instagram", mode = "", seconds = 40, judge = nul
   const session = await exclusive(() =>
     ig.withLock(async () => {
       const p = await showPage(key, where);
-      await p.goto(SITES[key], { waitUntil: "domcontentloaded", timeout: 30000 });
+      await p.goto(siteUrl(key, q), { waitUntil: "domcontentloaded", timeout: 30000 });
       await p.waitForTimeout(3500);
       await checkLoggedOut(key, p);
       const [width, height] = await p.evaluate(() => [window.innerWidth, window.innerHeight]);
@@ -186,7 +213,7 @@ async function scroll({ site = "instagram", mode = "", seconds = 40, judge = nul
       let steps = 0;
       const end = Date.now() + duration;
       while (Date.now() < end && steps < 40) {
-        if (key === "tiktok" || key === "youtube") await p.keyboard.press("ArrowDown");
+        if ((key === "tiktok" || key === "youtube") && !q) await p.keyboard.press("ArrowDown");
         else await p.mouse.wheel(0, rand(350, 800));
         await p.waitForTimeout(rand(1400, 3800));
         steps++;
@@ -297,22 +324,48 @@ async function publishStory({ imagePath, text = "", mode = "", dryRun = false, a
   return result;
 }
 
+async function waitVisible(loc, timeout = 5000) {
+  return loc.waitFor({ state: "visible", timeout }).then(() => true).catch(() => false);
+}
+
 async function writeNoteOn(p, text, dryRun, h) {
   await p.goto("https://www.instagram.com/direct/inbox/", { waitUntil: "domcontentloaded", timeout: 30000 });
-  await p.waitForTimeout(3500);
+  const inboxHydrated = p.locator('input[placeholder*="Search" i], input[placeholder*="Buscar" i], [aria-label="New message"], [aria-label="Nuevo mensaje"], div[role="listitem"]').first();
+  await waitVisible(inboxHydrated, 8000);
+  await p.waitForTimeout(1200);
   h.checkChallengeOrLogin(p);
   await checkLoggedOut("instagram", p);
   await h.dismissPopups(p);
-  const trigger = p.getByText(/^(your note|tu nota|leave a note|deja una nota|share a note|compartir una nota|note\.\.\.|nota\.\.\.)$/i).first();
-  if (!(await trigger.isVisible({ timeout: 5000 }).catch(() => false))) return null;
+
+  const trigger = p
+    .getByText(/^(your note|tu nota|leave a note|deja una nota|share a note|compartir una nota|note\.\.\.|nota\.\.\.|share a thought\.\.\.|comparte una idea\.\.\.)$/i)
+    .first();
+  if (!(await waitVisible(trigger, 5000))) return null;
   await trigger.click();
-  await p.waitForTimeout(1500);
-  const box = p.locator('div[role="dialog"] textarea, div[role="dialog"] input[type="text"], div[role="dialog"] [contenteditable="true"], textarea[maxlength="60"]').first();
-  await box.waitFor({ state: "visible", timeout: 8000 });
+  await p.waitForTimeout(1200);
+
+  // If she already had a Note active, Instagram shows a menu with "Leave a new note" / "Dejar una nota nueva" first.
+  const replaceBtn = p
+    .locator('div[role="dialog"] button, div[role="dialog"] div[role="button"], button')
+    .filter({ hasText: /leave a new note|dejar una nota nueva|new note|nueva nota/i })
+    .first();
+  if (await waitVisible(replaceBtn, 1500)) {
+    await replaceBtn.click();
+    await p.waitForTimeout(1000);
+  }
+
+  const box = p
+    .locator('div[role="dialog"] textarea, div[role="dialog"] input[type="text"], div[role="dialog"] [contenteditable="true"], textarea[maxlength="60"], textarea[placeholder*="thought" i], textarea[placeholder*="idea" i], textarea[placeholder*="nota" i]')
+    .first();
+  if (!(await waitVisible(box, 8000))) return null;
   await box.click();
   await p.keyboard.type(text, { delay: 25 });
-  const share = p.getByRole("button", { name: /^(share|compartir)$/i }).first();
-  await share.waitFor({ state: "visible", timeout: 8000 });
+
+  const share = p
+    .locator('div[role="dialog"] button, div[role="dialog"] div[role="button"], button, div[role="button"]')
+    .filter({ hasText: /^\s*(Share|Compartir)\s*$/i })
+    .first();
+  if (!(await waitVisible(share, 8000))) return null;
   if (dryRun) {
     await p.keyboard.press("Escape").catch(() => {});
     return { ok: true, dryRun: true, text };

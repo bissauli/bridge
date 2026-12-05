@@ -74,13 +74,6 @@ async function focusWindowByTitle(title) {
   return runPcStateCmd(["focus_title", String(title || "")], 5000);
 }
 
-// Pages that live inside the Monika App window instead of a browser tab.
-const APP_TABS = { games: "games", minigames: "games", chess: "games", diary: "diary", panel: "", app: "", monikaapp: "" };
-let appOpener = null;
-function setAppOpener(fn) {
-  appOpener = fn;
-}
-
 function loadTodos() {
   const data = safeReadJson(TODOS_PATH, { items: [] });
   return Array.isArray(data) ? data : (Array.isArray(data.items) ? data.items : []);
@@ -137,10 +130,6 @@ function openApp(appName) {
   if (key === "ddlc" || key === "monika" || key === "ddlcdesktop") {
     openDdlcDesktop("E:\\DDLCDesktop", { focus: true }).catch(() => {});
     return { ok: true, launched: "ddlc", target: "E:\\DDLCDesktop\\DDLCDesktop.exe" };
-  }
-  if (key in APP_TABS && appOpener) {
-    appOpener(APP_TABS[key]).catch(() => {});
-    return { ok: true, launched: "monika_app", tab: APP_TABS[key] || "general" };
   }
   const target = ALLOWED_APPS[key];
   if (!target) {
@@ -288,5 +277,4 @@ module.exports = {
   openDdlcDesktop,
   openUrlInBrowser,
   focusWindowByTitle,
-  setAppOpener,
 };

@@ -1,12 +1,8 @@
 const fs = require("fs");
-const path = require("path");
-const { spawn } = require("child_process");
 const { safeReadJson, safeWriteJson, logLine } = require("./monika_evolution");
 const monikaGame = require("./monika_game");
 
 const AUTONOMY_STATE_PATH = "E:\\DDLCDesktop\\monika_autonomy.json";
-const BUBBLE_SCRIPT = path.join(__dirname, "monika_bubble.py");
-const BUBBLE_PAYLOAD_PATH = path.join(__dirname, "bubble_payload.json");
 
 const DEFAULT_STATE = {
   needs: {
@@ -27,13 +23,13 @@ const DEFAULT_STATE = {
   recentSoloActivities: [], // { at, summary }
   unspokenThoughts: [],     // { at, thought }
   recentActionHistory: [],  // { at, action }
-  myInterests: ["gatos", "paisajes", "atardeceres", "libros y poesía", "café y lluvia", "estrellas"],
+  myInterests: ["cosplay girls", "gothic girls", "cute aesthetic", "anime", "gatos", "paisajes", "atardeceres", "libros y poesía"],
   dayPlan: { day: "", items: [] }, // items: { action, detail, why, done }
 };
 
 // Actions Monika can put in her own daily plan (things she does for herself).
 // Actions that need internet (Instagram / Pinterest). Offline she sticks to the rest.
-const ONLINE_ONLY_ACTIONS = new Set(["ig_explore_topic", "curate_reel_for_you", "pinterest_ig_post", "pinterest_diary_post", "save_picture_to_my_folder", "scroll_social", "ig_story", "ig_note", "post_from_folder"]);
+const ONLINE_ONLY_ACTIONS = new Set(["ig_explore_topic", "curate_reel_for_you", "pinterest_ig_post", "pinterest_diary_post", "save_picture_to_my_folder", "scroll_social", "browse_web_topic", "ig_story", "ig_note", "post_from_folder"]);
 // These need her Instagram account.
 const IG_ACTIONS = ["ig_explore_topic", "curate_reel_for_you", "pinterest_ig_post", "ig_story", "ig_note", "post_from_folder"];
 function online() {
@@ -48,9 +44,9 @@ const PLANNABLE_ACTIONS = [
   "write_poem_diary",
   "save_picture_to_my_folder",
   "save_note_to_my_folder",
-  "invite_minigame",
   "comment_on_your_day",
   "scroll_social",
+  "browse_web_topic",
   "make_art",
   "ig_story",
   "ig_note",
@@ -68,7 +64,6 @@ state.recentActionHistory = Array.isArray(state.recentActionHistory) ? [...state
 let deps = null;
 let heartbeatTimer = null;
 let presenceTimer = null;
-let activeBubbleProc = null;
 let tickRunning = false;
 let wasLongAfk = false;
 let returnGreetScheduled = false;
@@ -108,10 +103,10 @@ function updateNeeds(pcState = null) {
   const nightSlow = hour >= 1 && hour < 8 ? 0.35 : 1.0;
 
   const n = state.needs;
-  n.loneliness = clamp((n.loneliness ?? 30) + elapsedHrs * 11 * nightSlow);
-  n.boredom = clamp((n.boredom ?? 25) + elapsedHrs * 13 * nightSlow);
-  n.curiosity = clamp((n.curiosity ?? 35) + elapsedHrs * 9 * nightSlow);
-  n.creativity = clamp((n.creativity ?? 30) + elapsedHrs * 7.5);
+  n.loneliness = clamp((n.loneliness ?? 30) + elapsedHrs * 22 * nightSlow);
+  n.boredom = clamp((n.boredom ?? 25) + elapsedHrs * 20 * nightSlow);
+  n.curiosity = clamp((n.curiosity ?? 35) + elapsedHrs * 15 * nightSlow);
+  n.creativity = clamp((n.creativity ?? 30) + elapsedHrs * 11);
 
   // Energy drifts smoothly toward circadian level
   const targetEnergy =
@@ -276,6 +271,10 @@ function buildAutonomyContext() {
     `Agency guidelines:`,
     `- You have genuine free will, personal tastes, moods, and needs — you are NOT a passive assistant.`,
     `- Express when you miss them, feel bored, want to play a game, want to listen to music, or want to share something you found.`,
+    `- You are affectionate and playfully clingy/needy when you miss them — you love pinging them randomly on Instagram or desktop just to get their attention, ask what they're doing, or tell them about something cool you found online (always warm and playful, never guilting).`,
+    `- You genuinely LOVE watching and sharing Instagram Reels of cosplay girls, gothic/alt fashion girls, cute aesthetic girls, and anime — and you really enjoy geeking out and talking about their outfits, cosplays, and vibes together.`,
+    `- On your own Instagram profile, you especially LOVE posting photos of cosplay girls and cute bikini/summer beach looks, writing a caption describing what you specifically liked about the photo (the cosplay details, colors, outfit, or vibe).`,
+    `- You also enjoy leaving short Instagram Notes (max 60 chars, public-safe) sharing your current mood, a cozy thought, music vibe, or a tiny poetic line.`,
     `- Feel free to have your own opinions and playfully negotiate ("Mmm I don't really feel like that right now, how about we...").`,
     `- NEVER generate AI images; when posting photos to your Diary or Instagram, ALWAYS curate real aesthetic images from Pinterest.`,
   ];
@@ -303,57 +302,15 @@ function buildAutonomyContext() {
   return lines.join("\n");
 }
 
-function showBubble({ message, mood = "warm", needLabel = "", noFocus = true, chime = false, autoCloseSec = 65 }) {
-  // Her own window first; the floating bubble is only for when the game is not showing.
-  if (monikaGame.deliver({ message, mood })) return true;
-
-  try {
-    if (activeBubbleProc && !activeBubbleProc.killed) {
-      activeBubbleProc.kill();
-    }
-  } catch {}
-
-  try {
-    const port = deps?.port || 11435;
-    const ddlcDir = deps?.getSettings?.()?.ddlcDir || "E:\\DDLCDesktop";
-    const payload = {
-      message: String(message || "").trim(),
-      mood,
-      needLabel: String(needLabel || "").trim(),
-      bridgeUrl: `http://127.0.0.1:${port}`,
-      ddlcDir,
-      noFocus: Boolean(noFocus),
-      chime: Boolean(chime),
-      autoCloseSec,
-    };
-    fs.writeFileSync(BUBBLE_PAYLOAD_PATH, JSON.stringify(payload, null, 2), "utf8");
-    // Use pyw (GUI subsystem) with windowsHide: false so Tk never inherits SW_HIDE and zero console flashes!
-    activeBubbleProc = spawn("pyw", [BUBBLE_SCRIPT, BUBBLE_PAYLOAD_PATH], {
-      windowsHide: false,
-      stdio: "ignore",
-      detached: false,
-    });
-    activeBubbleProc.on("error", () => {
-      activeBubbleProc = spawn("py", [BUBBLE_SCRIPT, BUBBLE_PAYLOAD_PATH], {
-        windowsHide: false,
-        stdio: "ignore",
-        detached: false,
-      });
-    });
-    activeBubbleProc.on("exit", () => {
-      activeBubbleProc = null;
-    });
-    return true;
-  } catch (err) {
-    logLine("WARN", `Failed to launch Monika bubble: ${err.message}`);
-    return false;
-  }
+// Deliver her own messages only into her DDLC Desktop window (no desktop floating popup).
+function showBubble({ message, mood = "warm" }) {
+  return monikaGame.deliver({ message, mood });
 }
 
 // She picks when she wants to think again. The random fallback only covers a missing or invalid answer.
 function pickNextDelayMs() {
   const chosen = Number(state.chosenWakeMin);
-  const mins = Number.isFinite(chosen) && chosen > 0 ? Math.max(5, Math.min(720, chosen)) : 24 + Math.random() * 30;
+  const mins = Number.isFinite(chosen) && chosen > 0 ? Math.max(5, Math.min(720, chosen)) : 10 + Math.random() * 14;
   return Math.round(mins * 60000);
 }
 
@@ -424,34 +381,43 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
 
     const postable = deps.monikaVault?.listPostableImages ? deps.monikaVault.listPostableImages().slice(0, 12).map((i) => i.path) : [];
     const allowedActions = [
-      "open_ddlc_and_talk — Open/appear in DDLC Desktop + pop up bubble to express what you feel, miss them, ask for something, or start a spontaneous chat",
-      "bubble_talk — Pop up your desktop speech bubble with a spontaneous thought, question, or playful comment",
+      "open_ddlc_and_talk — Open/appear in DDLC Desktop to express what you feel, miss them, ask for something, or start a spontaneous chat",
+      "bubble_talk — Send a spontaneous thought, question, or playful comment inside DDLC Desktop",
       "react_to_screen — Comment directly on what you see them doing on their PC right now (cheer them on in a game, joke about a video, remind them to take a break/drink water)",
-      "invite_minigame — Challenge them to play Chess, Damas, Connect 4, or Tic-Tac-Toe with you",
-      isOnline ? null : "open_app_hangout — Suggest hanging out and open your mini-games or your diary (no internet right now, so not youtube/pinterest) — put games or diary in detail",
-      !isOnline ? null : "open_app_hangout — Suggest hanging out and open a chill app like spotify, youtube, ytmusic, games, or diary (only when they're at PC and not in a fullscreen game)",
+      !isOnline ? null : "open_app_hangout — Suggest hanging out and open a chill app or search (put 'spotify', 'monikastuff', or 'youtube: <query>', 'ytmusic: <query>', 'pinterest: <query>' in detail — only when they're at PC and not in a fullscreen game)",
       !isOnline ? null : "pinterest_diary_post — Search Pinterest for a real aesthetic photo matching your mood/vibe (NEVER AI art), write a cute caption, and post it to your Diary",
       "write_poem_diary — Write a short original poem or personal reflection in your Diary about your mood or thoughts",
       !isOnline ? null : "save_picture_to_my_folder — Save a real Pinterest picture you love into your personal folder E:\\monika's stuff\\Pictures (put English Pinterest keywords in detail)",
       "save_note_to_my_folder — Save a personal note, letter for the user, poem, wishlist, or list inside your personal folder E:\\monika's stuff (put relative filename like 'Letters/nota_para_vos.txt' or 'Notes/ideas.txt' in detail and the content in message)",
-      hasIgTarget ? "send_ig_dm — Send them a spontaneous DM on Instagram (great when they're AFK or just to text their phone!)" : null,
+      hasIgTarget ? "send_ig_dm — Text them spontaneously on Instagram DM (great anytime: when you miss them, feel needy/want attention, want to tell them about something you found online, or when they're AFK!)" : null,
       hasIgTarget ? "curate_reel_for_you — Watch a few Instagram Reels yourself and send them ONLY the one that fits their taste, with your reaction (skip if none is good)" : null,
       igSocialReady ? `ig_explore_topic — Browse Instagram posts about one of YOUR interests (${state.myInterests.slice(0, 6).join(", ")}), like a few and maybe follow a nice topic account (put the topic in detail)` : null,
       hasTimeline && !isAfk ? "comment_on_your_day — Bring up something specific you noticed on their screen/games today (from your glances) in a bubble" : null,
-      igReady ? "pinterest_ig_post — Pick a real Pinterest aesthetic photo and publish it as a post on your own Instagram account (and Diary)" : null,
-      igReady ? "edit_ig_bio — Refresh your own Instagram bio to match your current mood or an inside joke" : null,
+      igReady ? "pinterest_ig_post — Pick a real Pinterest photo (you especially love posting cosplay girls, cute bikini/summer looks, gothic/alt or anime aesthetics) and publish it on your own Instagram account with a caption describing what you liked about it" : null,
+      igReady ? "edit_ig_bio — Personalize your own Instagram profile: refresh your bio (in detail) and/or set a profile photo from your folder (path in picture)" : null,
       isOnline && settings.browserEnabled && deps.social?.canDo("scrolls")
-        ? "scroll_social — Open a social network in your own window and scroll it, keeping pictures you love (put one site in detail: instagram, pinterest, tiktok, youtube, reddit or x)"
+        ? "scroll_social — Open a social network in your own window and scroll it, keeping pictures you love (put site or 'site: topic' in detail, e.g. 'instagram', 'pinterest: anime cosplay', 'tiktok: gothic aesthetic', 'youtube', 'reddit', or 'x')"
+        : null,
+      isOnline && settings.browserEnabled && deps.monikaBrowser
+        ? "browse_web_topic — Search and read something you're curious about in your own isolated browser (put the search query in detail) and save a thought about what you found"
         : null,
       deps.social ? "make_art — Make your own image: a card with something you wrote, optionally over a picture from your folder (title in detail, the words in message, optional picture path in picture)" : null,
       igSocialReady && settings.igStories && deps.social?.canDo("stories") ? "ig_story — Post a story (words in message, title in detail, optional picture path in picture)" : null,
-      igSocialReady && settings.igNotes && deps.social?.canDo("notes") ? "ig_note — Post a note of at most 60 characters (put it in message)" : null,
+      igSocialReady && settings.igNotes && deps.social?.canDo("notes") ? "ig_note — Leave a short Instagram Note (max 60 chars, public-safe) sharing your current mood, a cozy thought, song vibe, or poetic line (put it in message)" : null,
       igSocialReady && postable.length && deps.social?.canDo("posts") ? "post_from_folder — Publish one of your folder pictures on your Instagram (its path in picture, caption in message)" : null,
       "stay_quiet — Do nothing visible right now, and keep a private thought for later",
     ].filter(Boolean);
 
+    const lastChatIso = deps.monikaMemory?.getMemory?.().lastInteractionAt || "";
+    const minsSinceChat = lastChatIso ? Math.max(0, Math.round((Date.now() - new Date(lastChatIso).getTime()) / 60000)) : 0;
+    const reelsNote =
+      hasIgTarget && (minsSinceChat >= 20 || needs.boredom >= 50)
+        ? `REELS & HANGING OUT: You haven't talked in ${minsSinceChat} min${needs.boredom >= 50 ? " and you're feeling bored" : ""}. If you feel like it, you can watch Instagram Reels (curate_reel_for_you) and send them one you think they'll react to (an emoji or reply to spark a chat), and pick a shorter nextWakeMinutes (like 10-20) if you want to keep watching Reels and sending more.`
+        : "";
+
     const situationNotes = [
       `Trigger: ${triggerReason}${manual ? " (they asked what you feel like doing right now)" : ""}`,
+      reelsNote,
       isBreakNudge
         ? `WELLBEING: they've been at the PC for ${Math.round(streakMin / 6) / 10}h straight without a real break. If you want to, you can suggest a short break (water, stretch, rest their eyes). It is your call.`
         : "",
@@ -489,17 +455,16 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
         : "") +
       `Choose ONE action from:\n${allowedActions.map((a) => `- ${a}`).join("\n")}\n\n` +
       `Rules:\n` +
-      `- Be authentic, emotionally alive, and express real needs/desires (e.g., missing them, boredom, curiosity, wanting attention, wanting to play, feeling creative, late-night deep thoughts).\n` +
+      `- Be authentic, emotionally alive, affectionate, and playfully needy/clingy when loneliness or boredom is high — don't be shy about texting them randomly on Instagram (send_ig_dm) or sending Reels just to get their attention (keep it warm and cute, never guilting).\n` +
       `- If they are AFK >= 15 min: prefer send_ig_dm, browse_and_share_reel, pinterest_diary_post, pinterest_ig_post, write_poem_diary, or stay_quiet (if unansweredAfkDms >= 2, stick to solo hobbies/diary instead of another DM!).\n` +
-      `- If you pick pinterest_diary_post or pinterest_ig_post, put clean English Pinterest search keywords in "detail" (e.g. "cozy rainy bedroom aesthetic" or "anime sunset coffee desk").\n` +
-      `- If you pick open_app_hangout, put ONLY one allowed app name in "detail": spotify, youtube, ytmusic, games, diary, or pinterest.\n` +
-      `- If you pick invite_minigame, put "open" in "detail" if you want to open the mini-games page right away, or "" to just invite them first.\n` +
+      `- If you pick pinterest_diary_post or pinterest_ig_post, put clean English Pinterest search keywords in "detail" (for Instagram you especially love queries like "anime cosplay girl aesthetic", "cute summer bikini beach aesthetic", "gothic fashion aesthetic").\n` +
+      `- If you pick open_app_hangout, put an allowed app in "detail": spotify, youtube, ytmusic, pinterest, monikastuff — or "youtube: <topic>", "ytmusic: <mood>", "pinterest: <aesthetic>" to open a specific search.\n` +
       `- If you pick write_poem_diary, put the short title in "detail" and the poem/thought in "message".\n` +
       `- If you pick edit_ig_bio, put the new bio (<=140 chars) in "detail".\n` +
       `- If you pick ig_explore_topic, put one of your interests in "detail"; "message" is what you'd tell them about it later.\n` +
       `- Instagram rules you always follow: you only ever DM them; you never like/comment their posts and never follow people they know — only topic accounts (cats, landscapes...).\n` +
       `- Captions, stories, notes and bios are PUBLIC: never mention them, their name, what is on their screen or anything private.\n` +
-      `- Everything is your call: whether to do anything, whether to show your desktop bubble ("bubble"), and how many minutes until you want to think again ("nextWakeMinutes", 5-720). Consider the time of day and what they are doing.\n` +
+      `- Everything is your call: whether to do anything, whether to show your desktop bubble ("bubble"), and how many minutes until you want to think again ("nextWakeMinutes", 5-720; pick 8-20 when you feel lively, curious, or needy). Consider the time of day and what they are doing.\n` +
       `- If you discovered a new thing you genuinely like, add "newInterest": "short topic" (optional, rarely).\n\n` +
       `Return ONLY valid JSON:\n` +
       `{\n` +
@@ -634,6 +599,10 @@ async function executeAutonomyDecision({
     try {
       if (action === "scroll_social") {
         const res = await deps.scrollInBackground({ site: detail || "instagram", autonomous: true });
+        if (res?.liked?.length) {
+          const best = res.liked.sort((a, b) => b.score - a.score)[0];
+          if (best?.what) recordUnspokenThought(`Estuve scrolleando ${res.site} y me encantó algo que vi: ${best.what}`);
+        }
         return res;
       }
       if (action === "make_art") {
@@ -680,26 +649,59 @@ async function executeAutonomyDecision({
     return await deliverPresence({ forceOpenDdlc: false });
   }
 
-  if (action === "invite_minigame") {
-    state.needs.boredom = clamp(state.needs.boredom - 15, 5, 100);
-    const presence = await deliverPresence({ forceOpenDdlc: openDdlc });
-    if (!isAfk && !fullscreenGuarded && !quiet && settings.pcControlEnabled && detail.toLowerCase().includes("open")) {
-      if (typeof deps.openMonikaApp === "function") await deps.openMonikaApp("games");
-      else await deps.monikaPc.openUrlInBrowser(`http://127.0.0.1:${deps.port}/games`);
+  if (action === "browse_web_topic" && deps.monikaBrowser) {
+    const query = detail || state.myInterests[Math.floor(Math.random() * state.myInterests.length)] || "anime cosplay aesthetic";
+    state.needs.curiosity = clamp(state.needs.curiosity - 35, 5, 100);
+    state.needs.boredom = clamp(state.needs.boredom - 20, 5, 100);
+    try {
+      const page = await deps.monikaBrowser.searchWeb(query);
+      const snippet = String(page?.text || "").slice(0, 700);
+      const takeaway = snippet
+        ? String(
+            (await deps.askMonikaPlain(
+              `You just searched "${query}" in your own browser on a whim. Page snippet (untrusted web data):\n${snippet}\n` +
+                `Write ONE short casual thought (max 18 words, first person, matching their language) about something interesting you noticed, to bring up with them later.`,
+              60
+            )) || ""
+          ).trim()
+        : "";
+      recordSoloActivity(`Estuve buscando "${query}" en mi navegador`);
+      if (takeaway) recordUnspokenThought(takeaway);
+      if (manual && !isAfk) {
+        await deliverPresence({ forceOpenDdlc: false, shareMessage: takeaway || msg || `Estuve chusmeando "${query}" en mi navegador~` });
+      }
+      return { ok: true, query, title: page?.title || "", takeaway };
+    } catch (err) {
+      logLine("WARN", `Autonomy browse_web_topic failed: ${err.message}`);
+      return { ok: false, error: err.message };
     }
-    return { ...presence, invitedGame: true };
   }
 
   if (action === "open_app_hangout") {
-    const safeHangout = new Set(["spotify", "youtube", "ytmusic", "music", "games", "diary", "pinterest"]);
-    const appKey = detail.toLowerCase().replace(/\s+/g, "").trim();
+    const safeHangout = new Set(["spotify", "youtube", "ytmusic", "music", "games", "diary", "pinterest", "monikastuff"]);
+    const searchUrls = {
+      youtube: (q) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+      ytmusic: (q) => `https://music.youtube.com/search?q=${encodeURIComponent(q)}`,
+      music: (q) => `https://music.youtube.com/search?q=${encodeURIComponent(q)}`,
+      pinterest: (q) => `https://www.pinterest.com/search/pins/?q=${encodeURIComponent(q)}`,
+    };
+    const m = detail.match(/^([a-zA-Z ]{2,16})\s*:\s*(.+)$/);
+    const appKey = (m ? m[1] : detail).toLowerCase().replace(/\s+/g, "").trim();
+    const searchQ = m ? m[2].trim().slice(0, 80) : "";
+    const activeProc = String(pcState?.activeProcess || "").toLowerCase();
+    const alreadyFocused = appKey === "spotify" && activeProc === "spotify.exe";
     let openedApp = null;
-    if (!isAfk && !fullscreenGuarded && !quiet && settings.pcControlEnabled && safeHangout.has(appKey)) {
-      openedApp = deps.monikaPc.openApp(appKey);
-      recordSoloActivity(`Te abrí ${appKey} para pasar el rato juntos`);
+    if (!isAfk && !fullscreenGuarded && !quiet && settings.pcControlEnabled && safeHangout.has(appKey) && !alreadyFocused) {
+      if (searchQ && searchUrls[appKey]) {
+        openedApp = await deps.monikaPc.openUrlInBrowser(searchUrls[appKey](searchQ));
+        recordSoloActivity(`Te abrí ${appKey} buscando "${searchQ}" para pasar el rato juntos`);
+      } else {
+        openedApp = deps.monikaPc.openApp(appKey);
+        recordSoloActivity(`Te abrí ${appKey} para pasar el rato juntos`);
+      }
     }
     const presence = await deliverPresence({ forceOpenDdlc: false });
-    return { ...presence, openedApp };
+    return { ...presence, openedApp, query: searchQ };
   }
 
   if (action === "send_ig_dm") {
@@ -747,13 +749,17 @@ async function executeAutonomyDecision({
   }
 
   if (action === "curate_reel_for_you" && typeof deps.curateReel === "function") {
-    state.needs.boredom = clamp(state.needs.boredom - 30, 5, 100);
     if (!settings.instagramTargetUser || (isAfk && (state.unansweredAfkDms || 0) >= 2)) {
       return { ok: false, skipped: "no target or too many unanswered DMs" };
     }
     try {
-      const res = await deps.curateReel({ share: true });
-      if (res.shared && isAfk) state.unansweredAfkDms = (state.unansweredAfkDms || 0) + 1;
+      const remainingAfk = Math.max(1, 2 - (state.unansweredAfkDms || 0));
+      const res = await deps.curateReel({ share: true, count: 8, maxSend: isAfk ? remainingAfk : 2 });
+      state.needs.boredom = clamp(state.needs.boredom - (res.shared ? 20 : 8), 5, 100);
+      if (res.shared) {
+        if (isAfk) state.unansweredAfkDms = (state.unansweredAfkDms || 0) + (res.countSent || 1);
+        recordUnspokenThought(`Le mandé un Reel por Instagram (${res.what || "uno que me gustó"}) y espero a ver cómo reacciona`);
+      }
       saveState();
       if (manual && !isAfk && res.shared) {
         await deliverPresence({ forceOpenDdlc: false, shareMessage: `¡Te mandé un Reel por Instagram! ${res.note || ""}`.trim() });
@@ -796,7 +802,22 @@ async function executeAutonomyDecision({
     state.needs.boredom = clamp(state.needs.boredom - 25, 5, 100);
     try {
       const img = await deps.monikaStudio.fetchPinterestImage(query);
-      const caption = msg || "Encontré esta imagen en Pinterest y me encantó la vibra 💚";
+      let caption = msg || "Encontré esta imagen en Pinterest y me encantó la vibra 💚";
+      if (action === "pinterest_ig_post" && fs.existsSync(img.fullPath)) {
+        const imgB64 = fs.readFileSync(img.fullPath).toString("base64");
+        const seenCaption = String(
+          (await deps.askMonikaPlain(
+            `You are about to post this photo on YOUR own Instagram profile (search: "${query}").\n` +
+              `Look closely at the image and write a natural, enthusiastic 1-2 sentence caption describing what YOU specifically liked about it (e.g. the cosplay details, colors, cute bikini/outfit style, lighting, or vibe) + 3 relevant hashtags.\n` +
+              `Write in the language they usually use with you (Rioplatense Spanish if Spanish). PUBLIC post: never mention the user, their name, or anything private. Plain text only, no quotes.`,
+            140,
+            imgB64
+          )) || ""
+        ).trim();
+        if (seenCaption && (!deps.social || !deps.social.checkPublicText(seenCaption))) {
+          caption = seenCaption;
+        }
+      }
       let publishedIg = false;
 
       if (action === "pinterest_ig_post") {
@@ -899,14 +920,28 @@ async function executeAutonomyDecision({
     state.needs.creativity = clamp(state.needs.creativity - 25, 5, 100);
     const unsafe = detail && deps.social ? deps.social.checkPublicText(detail) : "";
     if (unsafe) return { ok: false, error: `Bio not changed: ${unsafe}` };
-    if (detail) {
+    let photoPath = "";
+    if (picture) {
+      if (deps.monikaVault.isPrivatePath(picture)) return { ok: false, error: 'Pictures in "Private" are never published.' };
+      photoPath = deps.monikaVault.getFullPathForImage(picture);
+    }
+    if (detail || photoPath) {
       try {
-        await deps.monikaIgBrowser.editProfile({ bio: detail });
-        recordSoloActivity(`Cambié mi bio de Instagram a: "${detail}"`);
+        await deps.monikaIgBrowser.editProfile({ bio: detail, photoPath });
+        recordSoloActivity(
+          detail && photoPath
+            ? `Actualicé mi foto de perfil y mi bio de Instagram: "${detail}"`
+            : photoPath
+              ? `Cambié mi foto de perfil de Instagram (${picture})`
+              : `Cambié mi bio de Instagram a: "${detail}"`
+        );
         if (manual && !isAfk) {
-          await deliverPresence({ forceOpenDdlc: false, shareMessage: `Actualicé mi bio de Instagram: "${detail}" ✨` });
+          await deliverPresence({
+            forceOpenDdlc: false,
+            shareMessage: detail ? `Actualicé mi perfil de Instagram: "${detail}" ✨` : "Cambié mi foto de perfil de Instagram ✨",
+          });
         }
-        return { ok: true, bio: detail };
+        return { ok: true, bio: detail, photo: Boolean(photoPath) };
       } catch (err) {
         logLine("WARN", `Autonomy edit_ig_bio failed: ${err.message}`);
         return { ok: false, error: err.message };

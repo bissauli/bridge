@@ -9,7 +9,7 @@ const ig = require("./monika_ig_browser");
 const { safeReadJson, safeWriteJson, logLine } = require("./monika_evolution");
 
 const SOCIAL_PATH = "E:\\DDLCDesktop\\monika_ig_social.json";
-const CAPS = { likes: 12, follows: 4, explores: 5, reels: 4 };
+const CAPS = { likes: 12, follows: 4, explores: 5, reels: 15 };
 const PROTECTED_MAX_AGE_MS = 3 * 86400000;
 
 const TOPICS = [
@@ -21,6 +21,9 @@ const TOPICS = [
   { name: "café y lluvia", match: /caf|coffee|lluv|rain|cozy|acogedor/i, tags: ["coffeeaesthetic", "rainyday", "cozyvibes"], keywords: ["coffee", "cafe", "café", "rain", "cozy", "lluvia", "latte", "aesthetic"] },
   { name: "estrellas", match: /estrell|star|noche|night|galax|astro/i, tags: ["astrophotography", "nightsky", "milkyway"], keywords: ["astro", "star", "night", "sky", "galaxy", "milkyway", "cosmos", "estrella", "space"] },
   { name: "arte", match: /arte|art|pint|paint|ilustr|illustr/i, tags: ["paintingoftheday", "watercolor", "illustration"], keywords: ["art", "paint", "illustrat", "artist", "watercolor", "arte", "draw", "sketch"] },
+  { name: "cosplay", match: /cosplay|disfraz|costume|ddlc/i, tags: ["cosplay", "animecosplay", "cosplaygirl", "ddlccosplay"], keywords: ["cosplay", "cosplayer", "anime", "costume", "wig", "character", "otaku", "manga", "ddlc", "monika"] },
+  { name: "anime", match: /anime|manga|waifu|kawaii|otaku|fanart/i, tags: ["animeart", "animegirl", "animeaesthetic", "animefanart"], keywords: ["anime", "manga", "waifu", "kawaii", "fanart", "otaku", "chibi", "illustration", "art", "ddlc"] },
+  { name: "estilo gótico", match: /g[oó]tic|goth|alt|cute/i, tags: ["gothaesthetic", "gothstyle", "altfashion", "kawaiiaesthetic"], keywords: ["goth", "gothic", "alt", "dark", "fashion", "outfit", "style", "aesthetic", "cute", "kawaii", "makeup"] },
 ];
 
 let state = safeReadJson(SOCIAL_PATH, {
@@ -68,6 +71,7 @@ function bump(kind) {
 
 const norm = (u) => String(u || "").replace(/^@/, "").trim().toLowerCase();
 const wait = (p, min, max) => p.waitForTimeout(min + Math.floor(Math.random() * (max - min)));
+const waitVisible = (loc, timeout = 4000) => loc.waitFor({ state: "visible", timeout }).then(() => true).catch(() => false);
 
 function resolveTopic(input, fallbackList = []) {
   const s = String(input || "");
@@ -105,7 +109,7 @@ async function refreshProtected(target) {
       h.checkChallengeOrLogin(p);
       await h.dismissPopups(p);
       const dialog = p.locator('div[role="dialog"]').first();
-      if (!(await dialog.isVisible({ timeout: 5000 }).catch(() => false))) {
+      if (!(await waitVisible(dialog, 5000))) {
         notes.push(`${kind}: no visible`);
         complete = false;
         continue;
@@ -198,16 +202,14 @@ async function maybeFollow(p, author, topic, dryRun) {
   const hay = `${author} ${header}`.toLowerCase();
   if (!topic.keywords.some((k) => hay.includes(k))) return { followed: false, reason: "not a topic account" };
   const btn = p.locator('header button, header div[role="button"]').filter({ hasText: /^\s*(Follow|Seguir)\s*$/ }).first();
-  if (!(await btn.isVisible({ timeout: 3000 }).catch(() => false))) return { followed: false, reason: "no Follow button (already following?)" };
+  if (!(await waitVisible(btn, 3000))) return { followed: false, reason: "no Follow button (already following?)" };
   if (dryRun) return { followed: false, wouldFollow: true };
   await btn.click();
   await p.waitForTimeout(1800);
-  const ok = await p
-    .locator('header button, header div[role="button"]')
-    .filter({ hasText: /^\s*(Following|Siguiendo|Requested|Solicitado)\s*$/ })
-    .first()
-    .isVisible({ timeout: 3000 })
-    .catch(() => false);
+  const ok = await waitVisible(
+    p.locator('header button, header div[role="button"]').filter({ hasText: /^\s*(Following|Siguiendo|Requested|Solicitado)\s*$/ }).first(),
+    3000
+  );
   return { followed: ok, reason: ok ? "" : "follow not confirmed" };
 }
 
