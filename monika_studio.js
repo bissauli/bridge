@@ -3,7 +3,9 @@ const path = require("path");
 const { execFile } = require("child_process");
 const { safeReadJson, safeWriteJson, logLine } = require("./monika_evolution");
 
-const GALLERY_DIR = "E:\\DDLCDesktop\\monika_gallery";
+// Her pictures live in her own folder; the old location is still read for earlier files.
+const GALLERY_DIR = "E:\\monika's stuff\\Pictures\\Gallery";
+const LEGACY_GALLERY_DIR = "E:\\DDLCDesktop\\monika_gallery";
 const DIARY_PATH = "E:\\DDLCDesktop\\monika_diary.json";
 const PIN_HISTORY_PATH = "E:\\DDLCDesktop\\monika_pinterest_history.json";
 
@@ -174,6 +176,11 @@ async function fetchPinterestImage(query) {
   throw new Error(`Could not download a usable Pinterest image for "${clean}".`);
 }
 
+let postHook = null;
+function onPost(fn) {
+  postHook = fn;
+}
+
 function createDiaryPost({ caption, imageFile = "", tags = "#Monika #DDLC", kind = "photo", title = "", sourceUrl = "" }) {
   const posts = loadDiary();
   const post = {
@@ -192,6 +199,13 @@ function createDiaryPost({ caption, imageFile = "", tags = "#Monika #DDLC", kind
   posts.unshift(post);
   if (posts.length > 200) posts.splice(200);
   saveDiary(posts);
+  if (postHook) {
+    try {
+      postHook(post);
+    } catch (err) {
+      logLine("WARN", `Diary mirror failed: ${err.message}`);
+    }
+  }
   return post;
 }
 
@@ -237,11 +251,11 @@ function deletePost(id) {
 
 function getGalleryFilePath(filename) {
   const safe = path.basename(String(filename || ""));
-  const full = path.join(GALLERY_DIR, safe);
-  return fs.existsSync(full) ? full : null;
+  return [GALLERY_DIR, LEGACY_GALLERY_DIR].map((d) => path.join(d, safe)).find((f) => fs.existsSync(f)) || null;
 }
 
 module.exports = {
+  onPost,
   GALLERY_DIR,
   DIARY_PATH,
   listPosts,

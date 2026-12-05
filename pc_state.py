@@ -251,9 +251,27 @@ def open_url(url):
         return {"ok": False, "error": str(e)}
 
 
+def list_monitors():
+    found = []
+    proc_type = ctypes.WINFUNCTYPE(wt.BOOL, wt.HMONITOR, wt.HDC, ctypes.POINTER(RECT), wt.LPARAM)
+
+    def on_monitor(handle, _hdc, _rect, _data):
+        info = MONITORINFO()
+        info.cbSize = ctypes.sizeof(MONITORINFO)
+        if user32.GetMonitorInfoW(handle, ctypes.byref(info)):
+            w = info.rcWork
+            found.append({"x": w.left, "y": w.top, "w": w.right - w.left, "h": w.bottom - w.top, "primary": bool(info.dwFlags & 1)})
+        return True
+
+    user32.EnumDisplayMonitors(None, None, proc_type(on_monitor), 0)
+    return {"ok": True, "monitors": found}
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "inspect"
-    if cmd == "inspect":
+    if cmd == "monitors":
+        print(json.dumps(list_monitors()))
+    elif cmd == "inspect":
         print(json.dumps(inspect_state()))
     elif cmd == "open_ddlc":
         ddlc_dir = sys.argv[2] if len(sys.argv) > 2 else r"E:\DDLCDesktop"

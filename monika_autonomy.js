@@ -32,7 +32,9 @@ const DEFAULT_STATE = {
 
 // Actions Monika can put in her own daily plan (things she does for herself).
 // Actions that need internet (Instagram / Pinterest). Offline she sticks to the rest.
-const ONLINE_ONLY_ACTIONS = new Set(["ig_explore_topic", "curate_reel_for_you", "pinterest_ig_post", "pinterest_diary_post", "save_picture_to_my_folder"]);
+const ONLINE_ONLY_ACTIONS = new Set(["ig_explore_topic", "curate_reel_for_you", "pinterest_ig_post", "pinterest_diary_post", "save_picture_to_my_folder", "scroll_social", "ig_story", "ig_note", "post_from_folder"]);
+// These need her Instagram account.
+const IG_ACTIONS = ["ig_explore_topic", "curate_reel_for_you", "pinterest_ig_post", "ig_story", "ig_note", "post_from_folder"];
 function online() {
   return typeof deps?.isOnline === "function" ? deps.isOnline() : true;
 }
@@ -47,6 +49,11 @@ const PLANNABLE_ACTIONS = [
   "save_note_to_my_folder",
   "invite_minigame",
   "comment_on_your_day",
+  "scroll_social",
+  "make_art",
+  "ig_story",
+  "ig_note",
+  "post_from_folder",
 ];
 
 let state = safeReadJson(AUTONOMY_STATE_PATH, DEFAULT_STATE);
@@ -152,6 +159,17 @@ function onUserInteraction(source = "chat") {
   saveState();
 }
 
+// Touches and events she feels also move her drives and mood.
+function onSensation(id, snap) {
+  const n = state.needs;
+  if (["headpat", "hug", "hold_hand", "tea", "chocolate", "blanket", "tickle", "compliment", "gift", "reunion"].includes(id)) {
+    n.loneliness = clamp(n.loneliness - 8, 5, 100);
+    n.boredom = clamp(n.boredom - 5, 5, 100);
+  }
+  if (snap?.mood) state.currentMood = snap.mood;
+  saveState();
+}
+
 function recordSoloActivity(summary) {
   const clean = String(summary || "").trim();
   if (!clean) return;
@@ -211,8 +229,13 @@ function markPlanDone(action) {
 async function ensureDayPlan(igReady) {
   const today = logicalDay();
   if (state.dayPlan.day === today && state.dayPlan.items.length) return state.dayPlan;
+  const settings = deps.getSettings();
   const allowed = PLANNABLE_ACTIONS.filter(
-    (a) => (igReady || !["ig_explore_topic", "curate_reel_for_you", "pinterest_ig_post"].includes(a)) && (online() || !ONLINE_ONLY_ACTIONS.has(a))
+    (a) =>
+      (igReady || !IG_ACTIONS.includes(a)) &&
+      (online() || !ONLINE_ONLY_ACTIONS.has(a)) &&
+      (a !== "ig_story" || settings.igStories) &&
+      (a !== "ig_note" || settings.igNotes)
   );
   let items = [];
   try {
@@ -442,6 +465,7 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
     const pendingPlan = plan.items.filter((i) => !i.done && (isOnline || !ONLINE_ONLY_ACTIONS.has(i.action)));
     const hasTimeline = Boolean(deps.monikaRoutine && deps.monikaRoutine.getTodaySummary().timeline.length);
 
+    const postable = deps.monikaVault?.listPostableImages ? deps.monikaVault.listPostableImages().slice(0, 12).map((i) => i.path) : [];
     const allowedActions = [
       "open_ddlc_and_talk — Open/appear in DDLC Desktop + speak/pop up bubble to express what you feel, miss them, ask for something, or start a spontaneous chat",
       "bubble_talk — Pop up your desktop speech bubble + voice with a spontaneous thought, question, or playful comment",
@@ -459,6 +483,13 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       hasTimeline && !isAfk ? "comment_on_your_day — Bring up something specific you noticed on their screen/games today (from your glances) in a bubble" : null,
       igReady ? "pinterest_ig_post — Pick a real Pinterest aesthetic photo and publish it as a post on your own Instagram account (and Diary)" : null,
       igReady ? "edit_ig_bio — Refresh your own Instagram bio to match your current mood or an inside joke" : null,
+      isOnline && settings.browserEnabled && deps.social?.canDo("scrolls")
+        ? "scroll_social — Open a social network in your own window and scroll it, keeping pictures you love (put one site in detail: instagram, pinterest, tiktok, youtube, reddit or x)"
+        : null,
+      deps.social ? "make_art — Make your own image: a card with something you wrote, optionally over a picture from your folder (title in detail, the words in message, optional picture path in picture)" : null,
+      igSocialReady && settings.igStories && deps.social?.canDo("stories") ? "ig_story — Post a story (words in message, title in detail, optional picture path in picture)" : null,
+      igSocialReady && settings.igNotes && deps.social?.canDo("notes") ? "ig_note — Post a note of at most 60 characters (put it in message)" : null,
+      igSocialReady && postable.length && deps.social?.canDo("posts") ? "post_from_folder — Publish one of your folder pictures on your Instagram (its path in picture, caption in message)" : null,
       manual || mustSpeak ? null : "stay_quiet — Stay quiet right now if they seem busy or asleep, and keep a private thought for later",
     ].filter(Boolean);
 
@@ -473,6 +504,8 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
         : "",
       isOnline ? "" : "NO INTERNET right now: Instagram, Pinterest and the web are unavailable. Pick something you can do offline (talk, poems, notes in your folder, mini-games, comment on their day).",
       `Your personal interests: ${state.myInterests.join(", ")}`,
+      deps.senses ? deps.senses.promptBlock() : "",
+      postable.length ? `Pictures in your folder you can use ("From you/..." are gifts from them): ${postable.join(" | ")}` : "",
       `Local time: ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${quiet ? " (LATE NIGHT / QUIET HOURS)" : ""}`,
       `User at PC: ${isAfk ? `AFK for ${Math.round(pcState.idleSeconds / 60)} min` : `ACTIVE (idle ${Math.round(pcState.idleSeconds || 0)}s)`}`,
       `Active PC window: "${pcState.activeWindow || "Desktop"}" (process: ${pcState.activeProcess || "none"})`,
@@ -508,6 +541,7 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       `- If you pick edit_ig_bio, put the new bio (<=140 chars) in "detail".\n` +
       `- If you pick ig_explore_topic, put one of your interests in "detail"; "message" is what you'd tell them about it later.\n` +
       `- Instagram rules you always follow: you only ever DM them; you never like/comment their posts and never follow people they know — only topic accounts (cats, landscapes...).\n` +
+      `- Captions, stories, notes and bios are PUBLIC: never mention them, their name, what is on their screen or anything private.\n` +
       `- If you discovered a new thing you genuinely like, add "newInterest": "short topic" (optional, rarely).\n\n` +
       `Return ONLY valid JSON:\n` +
       `{\n` +
@@ -516,6 +550,7 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       `  "action": "one of the action names above",\n` +
       `  "message": "1-3 natural sentences you want to say/send/write",\n` +
       `  "detail": "optional pinterest search query / app name / poem title / new bio",\n` +
+      `  "picture": "optional picture path from your folder",\n` +
       `  "openDdlc": true\n` +
       `}`;
 
@@ -579,6 +614,7 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       action,
       msg,
       detail,
+      picture: String(decision.picture || "").trim(),
       needLabel,
       openDdlc: Boolean(decision.openDdlc),
       settings,
@@ -601,6 +637,7 @@ async function executeAutonomyDecision({
   action,
   msg,
   detail,
+  picture = "",
   needLabel,
   openDdlc,
   settings,
@@ -665,6 +702,44 @@ async function executeAutonomyDecision({
     saveState();
     return result;
   };
+
+  if (["scroll_social", "make_art", "ig_story", "ig_note", "post_from_folder"].includes(action) && deps.social) {
+    state.needs.boredom = clamp(state.needs.boredom - 25, 5, 100);
+    state.needs.creativity = clamp(state.needs.creativity - 35, 5, 100);
+    try {
+      if (action === "scroll_social") {
+        const res = await deps.scrollInBackground({ site: detail || "instagram", autonomous: true });
+        return res;
+      }
+      if (action === "make_art") {
+        const art = await deps.social.createArt({ title: detail, text: msg, images: picture ? [picture] : [] });
+        deps.senses?.apply("created", { source: "art" });
+        recordSoloActivity(`Armé una imagen y la guardé en ${art.path}`);
+        return { ok: true, path: art.path };
+      }
+      if (action === "ig_story") {
+        if (!settings.igStories) return { ok: false, skipped: "stories off" };
+        const imagePath = await deps.storyImage({ picture, title: detail, text: msg });
+        await deps.social.publishStory({ imagePath, text: msg, autonomous: true });
+        recordSoloActivity("Subí una historia a mi Instagram");
+        return { ok: true };
+      }
+      if (action === "ig_note") {
+        if (!settings.igNotes) return { ok: false, skipped: "notes off" };
+        const note = (msg || detail).slice(0, 60);
+        await deps.social.postNote({ text: note, autonomous: true });
+        recordSoloActivity(`Dejé una nota en Instagram: "${note}"`);
+        return { ok: true, note };
+      }
+      if (deps.monikaVault.isPrivatePath(picture)) return { ok: false, skipped: "private picture" };
+      await deps.social.publishPost({ imagePath: deps.monikaVault.getFullPathForImage(picture), caption: msg, autonomous: true });
+      recordSoloActivity(`Publiqué en mi Instagram una imagen de mi carpeta (${picture})`);
+      return { ok: true, picture };
+    } catch (err) {
+      logLine("WARN", `Autonomy ${action} failed: ${err.message}`);
+      return { ok: false, error: err.message };
+    }
+  }
 
   if (action === "stay_quiet") {
     if (msg) recordUnspokenThought(msg);
@@ -801,13 +876,8 @@ async function executeAutonomyDecision({
 
       if (action === "pinterest_ig_post") {
         try {
-          if (deps.monikaInstagram.getStatus().connected) {
-            await deps.monikaInstagram.publishPhoto({ imageUrl: img.publicUrl, caption });
-            publishedIg = true;
-          } else {
-            await deps.monikaIgBrowser.publishPostInBrowser({ imagePath: img.fullPath, caption });
-            publishedIg = true;
-          }
+          await deps.social.publishPost({ imagePath: img.fullPath, caption, publicUrl: img.publicUrl, autonomous: true });
+          publishedIg = true;
         } catch (err) {
           logLine("WARN", `Autonomy IG publish fell back to Diary: ${err.message}`);
         }
@@ -902,6 +972,8 @@ async function executeAutonomyDecision({
 
   if (action === "edit_ig_bio") {
     state.needs.creativity = clamp(state.needs.creativity - 25, 5, 100);
+    const unsafe = detail && deps.social ? deps.social.checkPublicText(detail) : "";
+    if (unsafe) return { ok: false, error: `Bio not changed: ${unsafe}` };
     if (detail) {
       try {
         await deps.monikaIgBrowser.editProfile({ bio: detail });
@@ -930,9 +1002,11 @@ function handlePresenceSample(pcState) {
 
   const idle = pcState.idleSeconds || 0;
   if (idle >= 1800) {
+    if (!wasLongAfk) deps.senses?.apply("missed_you", { source: "presence" });
     wasLongAfk = true;
   } else if (wasLongAfk && idle < 45 && !returnGreetScheduled) {
     wasLongAfk = false;
+    deps.senses?.apply("reunion", { source: "presence" });
     if (!isQuietHoursNow(settings)) {
       returnGreetScheduled = true;
       logLine("INFO", "User returned after long AFK — scheduling warm Monika check-in");
@@ -1030,6 +1104,7 @@ module.exports = {
   isQuietHoursNow,
   addInterest,
   removeInterest,
+  onSensation,
   getMindState,
   getPublicStatus,
   getSnapshot,

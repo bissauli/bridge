@@ -88,6 +88,15 @@ function parseLocalIntent(text, { appNames = [] } = {}) {
     if (fact) return { tool: "monika_remember", args: { fact, category: "personal" }, label: `recordar que ${fact}` };
   }
 
+  const social =
+    cmd.match(/^(?:scroll(?:e[aá])?(?:r)?|mir[aá](?:te)?|scroll through)\s+(?:un rato\s+)?(?:en |por )?(instagram|insta|ig|tiktok|pinterest|reddit|youtube shorts|twitter)\b/i) ||
+    cmd.match(/^(?:abr[ií](?:te|me)?|abre|open|entr[aá] (?:a|en))\s+(instagram|insta|ig|tiktok|reddit|twitter)\b/i);
+  if (social) {
+    const site = social[1].toLowerCase().replace(/\s+/g, "");
+    const scroll = /^(scroll|mir)/i.test(cmd);
+    return { tool: "monika_social_browse", args: { site, scroll }, label: `${scroll ? "scrollear" : "abrir"} ${site} en tu ventana` };
+  }
+
   const open = cmd.match(/^(?:abr[ií](?:me)?|abre|open|lanz[aá]|launch)\s+(?:el |la |los |las |un |una |the |my |mi )?([a-z0-9 ]{2,24})/i);
   if (open) {
     const words = open[1].toLowerCase().trim().split(/\s+/);

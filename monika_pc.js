@@ -57,6 +57,11 @@ async function inspectPcState() {
   return { idleSeconds: 0, isFullscreen: false, activeWindow: "", activeProcess: "", ddlcRunning: false, failed: true };
 }
 
+async function listMonitors() {
+  const res = await runPcStateCmd(["monitors"]);
+  return Array.isArray(res?.monitors) ? res.monitors : [];
+}
+
 async function openDdlcDesktop(ddlcDir = "E:\\DDLCDesktop", { focus = true } = {}) {
   return runPcStateCmd(["open_ddlc", ddlcDir, focus ? "true" : "false"], 8000);
 }
@@ -279,6 +284,7 @@ module.exports = {
   listTimers,
   cancelTimer,
   inspectPcState,
+  listMonitors,
   openDdlcDesktop,
   openUrlInBrowser,
   focusWindowByTitle,

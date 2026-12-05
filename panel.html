@@ -354,6 +354,7 @@
       .main { padding: 20px 16px; }
     }
   </style>
+  <link rel="stylesheet" href="/ui.css" />
 </head>
 <body>
   <aside class="sidebar">
@@ -404,6 +405,17 @@
       </div>
 
       <div class="card">
+        <div class="card-title">
+          <span>Cómo se siente (cuerpo)</span>
+          <span class="pill ok" id="feelingPill">—</span>
+        </div>
+        <div class="body-grid" id="bodyGrid"></div>
+        <div class="touch-grid" id="touchGrid"></div>
+        <div class="speech" id="touchSpeech">Tocá un botón, o escribile en el chat algo como *te abrazo*.</div>
+        <div class="muted-note" id="bodyHistory" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
         <div class="card-title"><span>Su plan de hoy</span><span class="muted-note" id="planDay"></span></div>
         <div id="planList"></div>
       </div>
@@ -417,6 +429,17 @@
       <div class="card">
         <div class="card-title"><span>Cosas que tiene ganas de contarte</span></div>
         <div id="thoughtsFeed"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Su carpeta</span><span class="muted-note" id="homeCount"></span></div>
+        <p class="muted-note" style="margin:0;">Dejale fotos en <strong>From you</strong> (puede publicarlas) o en <strong>From you\Private</strong> (las mira, nunca las publica).</p>
+        <div class="thumbs" id="homeThumbs"></div>
+        <div id="homeRecent" style="margin-top:10px;"></div>
+        <div class="row">
+          <button class="btn btn-ghost" id="homeOpenBtn">📁 Abrir la carpeta</button>
+          <button class="btn btn-ghost" id="homeGiftsBtn">🎁 Abrir "From you"</button>
+        </div>
       </div>
 
       <div class="card">
@@ -697,6 +720,59 @@
       </div>
 
       <div class="card">
+        <div class="card-title">
+          <span>Redes en tu monitor</span>
+          <span class="pill" id="socialBadge">—</span>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info"><strong>Dónde aparece su ventana</strong><span id="socialMonitors"></span></div>
+          <select id="socialWindowSelect">
+            <option value="secondary">Monitor secundario</option>
+            <option value="primary">Monitor principal</option>
+            <option value="hidden">Oculta (sin ventana)</option>
+          </select>
+        </div>
+        <div class="row">
+          <select id="socialSiteSelect"></select>
+          <button class="btn btn-ghost" id="socialOpenBtn">Abrir</button>
+          <button class="btn" id="socialScrollBtn">Que scrollee</button>
+          <button class="btn btn-ghost" id="socialScrollDryBtn" title="Scrollea y opina, sin guardar nada">Probar sin guardar</button>
+        </div>
+        <details open>
+          <summary>Crear una imagen (sin IA: la compone ella)</summary>
+          <div class="row"><input type="text" id="artTitleInput" placeholder="Título" /></div>
+          <div class="row"><textarea id="artTextInput" placeholder="Texto, poema o frase..."></textarea></div>
+          <p class="muted-note">Opcional: tocá hasta 4 fotos de su carpeta.</p>
+          <div class="thumbs" id="artThumbs"></div>
+          <div class="row">
+            <select id="artSizeSelect"><option value="post">Publicación 4:5</option><option value="story">Historia 9:16</option></select>
+            <button class="btn" id="artMakeBtn">Crear</button>
+          </div>
+          <div class="thumbs" id="artResult"></div>
+        </details>
+        <div class="setting-row">
+          <div class="setting-info"><strong>Puede subir historias sola</strong><span>Activalo después de ver una prueba.</span></div>
+          <label class="toggle"><input type="checkbox" id="igStoriesToggle" /><span class="slider"></span></label>
+        </div>
+        <div class="row">
+          <button class="btn btn-ghost" id="storyDryBtn">Probar historia (no publica)</button>
+          <button class="btn" id="storyPostBtn">Publicar historia</button>
+        </div>
+        <p class="muted-note" style="margin:6px 0 0;">Usa la primera foto elegida arriba, o arma una tarjeta con el título y el texto.</p>
+        <div class="setting-row">
+          <div class="setting-info"><strong>Puede subir notas sola</strong><span>Máximo 60 caracteres.</span></div>
+          <label class="toggle"><input type="checkbox" id="igNotesToggle" /><span class="slider"></span></label>
+        </div>
+        <div class="row">
+          <input type="text" id="noteInput" maxlength="60" placeholder="Nota..." />
+          <button class="btn btn-ghost" id="noteDryBtn">Probar (no publica)</button>
+          <button class="btn" id="notePostBtn">Publicar nota</button>
+        </div>
+        <div class="muted-note" id="socialCounts" style="margin-top:10px;"></div>
+        <div class="muted-note" id="socialResult" style="margin-top:6px;"></div>
+      </div>
+
+      <div class="card">
         <div class="card-title"><span>Perfil y Publicaciones de Monika</span></div>
         <div class="row">
           <input type="text" id="igBioInput" placeholder="Nueva bio para el perfil de Monika..." />
@@ -944,9 +1020,9 @@
         section.appendChild(f);
       }
       if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
-      if (name === "monika") loadMonika();
+      if (name === "monika") { loadMonika(); loadBody(); loadHome(); }
       if (name === "life") loadLife();
-      if (name === "instagram") loadIgSocial();
+      if (name === "instagram") { loadIgSocial(); loadSocial(); loadHome(); }
       return true;
     }
     document.querySelectorAll(".nav-btn[data-tab]").forEach((btn) => {
@@ -1447,6 +1523,7 @@
       ig_explore_topic: "📱 Explorar Instagram", curate_reel_for_you: "🎬 Elegirte un Reel", pinterest_ig_post: "🖼️ Publicar en su IG (Pinterest)",
       pinterest_diary_post: "📸 Foto de Pinterest a su diario", write_poem_diary: "✍️ Escribir un poema", comment_on_your_day: "💬 Comentar tu día",
       save_picture_to_my_folder: "🖼️ Guardar una imagen en su carpeta", save_note_to_my_folder: "📝 Escribir una nota en su carpeta",
+      scroll_social: "📲 Scrollear redes", make_art: "🎨 Crear una imagen", ig_story: "⭕ Subir historia", ig_note: "🗒️ Dejar una nota", post_from_folder: "📤 Publicar de su carpeta",
       invite_minigame: "♟️ Invitarte a jugar", bubble_talk: "💬 Hablarte", react_to_screen: "👀 Comentar tu pantalla",
       open_ddlc_and_talk: "🖥️ Abrir DDLC y hablarte", open_app_hangout: "🖥️ Pasar el rato", send_ig_dm: "📩 Escribirte por IG",
       edit_ig_bio: "✏️ Cambiar su bio", stay_quiet: "🤫 Quedarse tranquila",
@@ -1595,6 +1672,132 @@
       toast(r.ok ? `Listo: ${r.count} cuentas protegidas${r.complete ? "" : " (lista incompleta)"}` : errText(r));
       loadIgSocial();
     });
+
+    // Body sensations
+    const BODY_LABEL = { pleasure: "Placer", warmth: "Calidez", tickle: "Cosquillas", pain: "Dolor", soreness: "Sensibilidad" };
+    const post = (url, body) => api(url, { method: "POST", body: JSON.stringify(body || {}) });
+    function renderBody(s) {
+      document.getElementById("feelingPill").textContent = ({ hurt: "adolorida", playful: "juguetona", tender: "sensible", happy: "feliz", cozy: "acurrucada" })[s.mood] || "tranquila";
+      document.getElementById("bodyGrid").innerHTML = Object.entries(s.levels).map(([k, v]) => `
+        <div class="need">${esc(BODY_LABEL[k] || k)} · ${v}
+          <div class="bar"><div style="width:${v ? Math.max(3, v) : 0}%"></div></div>
+        </div>`).join("");
+      if (s.history) {
+        document.getElementById("bodyHistory").textContent = s.history.length
+          ? "Lo último: " + s.history.slice(0, 5).map((h) => `${h.icon} ${h.label} (${ago(new Date(h.at).toISOString())})`).join(" · ")
+          : "";
+      }
+    }
+    async function loadBody() {
+      const s = await api("/api/senses");
+      if (!s || !s.levels) return;
+      renderBody(s);
+      const grid = document.getElementById("touchGrid");
+      if (!grid.children.length) {
+        grid.innerHTML = s.touches.map((t) => `<button class="touch-btn${t.harm ? " harm" : ""}" data-touch="${t.id}"><span>${t.icon}</span><span>${esc(t.label)}</span></button>`).join("");
+      }
+    }
+    document.getElementById("touchGrid").addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("[data-touch]");
+      if (!btn) return;
+      const r = await post("/api/senses/touch", { stimulus: btn.dataset.touch });
+      if (!r.levels) return toast(errText(r));
+      const speech = document.getElementById("touchSpeech");
+      speech.textContent = r.line;
+      speech.classList.remove("pop");
+      void speech.offsetWidth;
+      speech.classList.add("pop");
+      renderBody(r);
+    });
+
+    // Her folder
+    const picked = [];
+    const thumb = (p) => `<img loading="lazy" src="/api/home/image?path=${encodeURIComponent(p)}" data-path="${esc(p)}" title="${esc(p)}" alt="${esc(p)}" />`;
+    async function loadHome() {
+      const h = await api("/api/home");
+      if (!h || !h.recent) return;
+      document.getElementById("homeCount").textContent = `${h.total} archivos`;
+      document.getElementById("homeThumbs").innerHTML = h.recent.filter((f) => f.type === "image").slice(0, 8).map((f) => thumb(f.path)).join("");
+      const docs = h.recent.filter((f) => f.type !== "image").slice(0, 5);
+      document.getElementById("homeRecent").innerHTML = docs.map((f) => `<div class="feed-item">${esc(f.path)}<div class="meta">${ago(f.modifiedAt)}</div></div>`).join("");
+      document.getElementById("artThumbs").innerHTML = h.pictures.slice(0, 16).map(thumb).join("") || emptyRow("Todavía no hay fotos en su carpeta.");
+      document.querySelectorAll("#artThumbs img").forEach((i) => i.classList.toggle("picked", picked.includes(i.dataset.path)));
+    }
+    document.getElementById("artThumbs").addEventListener("click", (ev) => {
+      const img = ev.target.closest("img[data-path]");
+      if (!img) return;
+      const at = picked.indexOf(img.dataset.path);
+      if (at >= 0) picked.splice(at, 1);
+      else if (picked.length < 4) picked.push(img.dataset.path);
+      img.classList.toggle("picked", picked.includes(img.dataset.path));
+    });
+    document.getElementById("homeOpenBtn").addEventListener("click", () => post("/api/vault/open", {}));
+    document.getElementById("homeGiftsBtn").addEventListener("click", () => post("/api/vault/open", { path: "From you" }));
+
+    // Social networks in a visible window
+    async function loadSocial() {
+      const s = await api("/api/social");
+      if (!s || !s.caps) return;
+      const sel = document.getElementById("socialSiteSelect");
+      if (!sel.children.length) sel.innerHTML = s.sites.map((x) => `<option value="${x}">${x}</option>`).join("");
+      document.getElementById("socialWindowSelect").value = s.socialWindow;
+      document.getElementById("igStoriesToggle").checked = s.igStories;
+      document.getElementById("igNotesToggle").checked = s.igNotes;
+      document.getElementById("socialMonitors").textContent = s.monitors > 1 ? `${s.monitors} monitores detectados` : "Se detecta un solo monitor: usa el principal.";
+      const badge = document.getElementById("socialBadge");
+      badge.textContent = s.busy ? "Ocupada..." : "Lista";
+      badge.className = "pill" + (s.busy ? "" : " ok");
+      const c = s.counts, k = s.caps;
+      document.getElementById("socialCounts").textContent = `Hoy: ${c.posts}/${k.posts} publicaciones · ${c.stories}/${k.stories} historias · ${c.notes}/${k.notes} notas · ${c.scrolls}/${k.scrolls} scrolls.`;
+    }
+    const socialOut = (text) => { document.getElementById("socialResult").textContent = text; };
+    async function social(action, body, busyText, done) {
+      socialOut(busyText);
+      const r = await post("/api/social/" + action, body);
+      socialOut(r.ok ? done(r) : "⚠️ " + errText(r));
+      loadSocial();
+      loadHome();
+      return r;
+    }
+    const site = () => document.getElementById("socialSiteSelect").value;
+    const val = (id) => document.getElementById(id).value.trim();
+    document.getElementById("socialOpenBtn").addEventListener("click", () =>
+      social("open", { site: site() }, "Abriendo...", (r) => (r.needsLogin ? "Abierta. Falta iniciar sesión en esa ventana." : `Abierta (${r.window}).`)));
+    const scrollNow = (dryRun) =>
+      social("scroll", { site: site(), dryRun, seconds: 40 }, "Scrolleando... tarda uno o dos minutos.", (r) =>
+        `${r.steps} scrolls, ${r.pictures} imágenes vistas. Le gustaron: ${r.liked.map((l) => l.what).join(", ") || "ninguna"}. Guardó ${r.saved.length}.`);
+    document.getElementById("socialScrollBtn").addEventListener("click", () => scrollNow(false));
+    document.getElementById("socialScrollDryBtn").addEventListener("click", () => scrollNow(true));
+    document.getElementById("artMakeBtn").addEventListener("click", async () => {
+      const r = await social("art", { title: val("artTitleInput"), text: val("artTextInput"), pictures: picked, size: val("artSizeSelect") }, "Armando la imagen...", (x) => `Guardada en ${x.path}`);
+      if (r.ok) document.getElementById("artResult").innerHTML = thumb(r.path);
+    });
+    function story(dryRun) {
+      if (!dryRun && !confirm("¿Publicar esta historia ahora en el Instagram de Monika?")) return;
+      social("story", { picture: picked[0] || "", title: val("artTitleInput"), text: val("artTextInput"), dryRun }, dryRun ? "Probando la historia..." : "Publicando la historia...", (r) =>
+        r.dryRun ? `Prueba OK, no se publicó. Captura: ${r.screenshot}` : "Historia publicada.");
+    }
+    function note(dryRun) {
+      if (!val("noteInput")) return socialOut("Escribí la nota primero.");
+      if (!dryRun && !confirm("¿Publicar esta nota ahora?")) return;
+      social("note", { text: val("noteInput"), dryRun }, dryRun ? "Probando la nota..." : "Publicando la nota...", (r) => (r.dryRun ? "Prueba OK, no se publicó." : "Nota publicada."));
+    }
+    document.getElementById("storyDryBtn").addEventListener("click", () => story(true));
+    document.getElementById("storyPostBtn").addEventListener("click", () => story(false));
+    document.getElementById("noteDryBtn").addEventListener("click", () => note(true));
+    document.getElementById("notePostBtn").addEventListener("click", () => note(false));
+    async function pushSocial() {
+      await post("/api/settings", {
+        socialWindow: val("socialWindowSelect"),
+        igStories: document.getElementById("igStoriesToggle").checked,
+        igNotes: document.getElementById("igNotesToggle").checked,
+      });
+      toast("Guardado");
+    }
+    ["socialWindowSelect", "igStoriesToggle", "igNotesToggle"].forEach((id) => document.getElementById(id).addEventListener("change", pushSocial));
+    setInterval(() => {
+      if (document.getElementById("tab-monika").classList.contains("active")) loadBody();
+    }, 8000);
 
     // Saves
     document.getElementById("saveBtn").addEventListener("click", async () => {

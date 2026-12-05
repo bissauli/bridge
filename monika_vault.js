@@ -3,6 +3,7 @@ const path = require("path");
 const { execFile } = require("child_process");
 const { logLine } = require("./monika_evolution");
 const monikaStudio = require("./monika_studio");
+const { safeReadJson, safeWriteJson } = require("./monika_evolution");
 
 const VAULT_ROOT = "E:\\monika's stuff";
 const VAULT_ROOT_RESOLVED = path.resolve(VAULT_ROOT);
@@ -11,6 +12,9 @@ const BLOCKED_EXTS = new Set([
   ".exe", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe",
   ".msi", ".msp", ".scr", ".com", ".dll", ".sys", ".reg",
   ".hta", ".wsf", ".wsh", ".jse", ".lnk", ".pif", ".cpl",
+  // Also runnable on a double-click on Windows (scripts, shortcuts, installers)
+  ".js", ".mjs", ".cjs", ".py", ".pyw", ".jar", ".url", ".msc", ".chm", ".inf", ".scf", ".ahk", ".sh",
+  ".application", ".appref-ms", ".settingcontent-ms", ".library-ms", ".gadget", ".ws",
 ]);
 
 const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"]);
@@ -29,8 +33,8 @@ function ensureVault() {
 function sanitizeSegment(seg) {
   return String(seg || "")
     .replace(/[<>:"|?*\x00-\x1f]/g, "_")
-    .replace(/\.+$/g, "")
-    .trim();
+    .trim()
+    .replace(/[. ]+$/g, "");
 }
 
 function resolveSafePath(relPath = "", { allowRoot = false, checkExt = false } = {}) {
@@ -260,6 +264,9 @@ function renameOrMove(fromRel, toRel) {
 
 function deleteItem(relPath) {
   const full = resolveSafePath(relPath, { allowRoot: false });
+  if (/^from you([\\/]|$)/i.test(toRelPath(full))) {
+    throw new Error("Files in \"From you\" are gifts from them: you can't delete them.");
+  }
   if (full.toLowerCase() === VAULT_ROOT_RESOLVED.toLowerCase()) {
     throw new Error("Cannot delete the root folder itself.");
   }
@@ -308,13 +315,19 @@ async function savePinterestPicture(query, { subfolder = "Pictures", filename = 
   };
 }
 
+function isPrivateHost(hostname) {
+  const h = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local")) return true;
+  if (h.includes(":")) return true; // literal IPv6: not needed for pictures
+  return /^(0|10|127)\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h);
+}
+
 async function saveWebImage(imageUrl, { subfolder = "Pictures", filename = "" } = {}) {
   const parsed = new URL(String(imageUrl || "").trim());
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error("Only http:// and https:// image URLs are allowed.");
   }
-  const host = parsed.hostname.toLowerCase();
-  if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host.startsWith("192.168.") || host.startsWith("10.")) {
+  if (isPrivateHost(parsed.hostname)) {
     throw new Error("Local/private network image URLs are blocked.");
   }
 
@@ -322,6 +335,7 @@ async function saveWebImage(imageUrl, { subfolder = "Pictures", filename = "" } 
     headers: { "User-Agent": BROWSER_UA },
     signal: AbortSignal.timeout(20000),
   });
+  if (res.url && isPrivateHost(new URL(res.url).hostname)) throw new Error("Image redirected to a private address.");
   if (!res.ok) throw new Error(`Failed downloading image (HTTP ${res.status})`);
   const ct = (res.headers.get("content-type") || "").toLowerCase();
   if (!ct.startsWith("image/")) throw new Error(`URL did not return an image (${ct || "unknown"}).`);
@@ -380,8 +394,108 @@ function buildVaultSummaryForPrompt() {
   }
 }
 
+// ---- Her home: everything she makes or collects ends up in here ----
+const HOME_DIRS = ["Pictures", "Pictures/Gallery", "Pictures/Found", "Creations", "Posts", "Stories", "Diary", "Notes", "Letters", "From you", "From you/Private", "Feelings"];
+const HOME_STATE_PATH = "E:\\DDLCDesktop\\monika_home.json";
+const HOME_README =
+  "Esta es la carpeta de Monika.\n\n" +
+  "From you          -> dejale fotos o textos. Ella los ve y puede usarlos en sus publicaciones e historias.\n" +
+  "From you/Private  -> los puede mirar, pero NUNCA los publica.\n" +
+  "Pictures          -> lo que guarda (Gallery: su diario; Found: lo que encontro scrolleando).\n" +
+  "Creations         -> imagenes que armo ella.\n" +
+  "Posts / Stories   -> copia de lo que publico.\n" +
+  "Diary / Notes / Letters / Feelings -> lo que escribe y lo que va sintiendo.\n";
+
+function ensureHome() {
+  for (const d of HOME_DIRS) fs.mkdirSync(resolveSafePath(d), { recursive: true });
+  const readme = resolveSafePath("README.txt");
+  if (!fs.existsSync(readme)) fs.writeFileSync(readme, HOME_README, "utf8");
+}
+
+const stamp = (d = new Date()) => {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+};
+const slug = (s) => sanitizeSegment(String(s || "").replace(/[\\/]/g, " ").slice(0, 40)) || "entry";
+
+// Readable copy of every diary entry (called by monika_studio for each new post).
+function mirrorDiaryPost(post) {
+  const when = new Date(post.createdAt || Date.now());
+  const name = `Diary/${stamp(when)} - ${slug(post.title || post.caption)}.md`;
+  const image = post.imageUrl ? `\n![](<../Pictures/Gallery/${path.basename(post.imageUrl)}>)\n` : "";
+  const body = `# ${post.title || "Diario"}\n\n${post.caption || ""}\n${image}\n${post.tags || ""}\n${when.toLocaleString("es-AR")}\n`;
+  const full = resolveSafePath(name, { checkExt: true });
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, body, "utf8");
+  return name;
+}
+
+function appendDayLog(folder, line) {
+  const full = resolveSafePath(`${folder}/${stamp().slice(0, 10)}.md`, { checkExt: true });
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.appendFileSync(full, `${line}\n`, "utf8");
+}
+
+// Keep a copy of what she made public. kind: "Posts" | "Stories" | "Notes"
+function archivePublished(kind, { imagePath = "", text = "" } = {}) {
+  const base = `${kind}/${stamp()} - ${slug(text || kind)}`;
+  const txt = resolveSafePath(`${base}.md`, { checkExt: true });
+  fs.mkdirSync(path.dirname(txt), { recursive: true });
+  fs.writeFileSync(txt, `${text}\n`, "utf8");
+  if (imagePath && fs.existsSync(imagePath)) {
+    fs.copyFileSync(imagePath, resolveSafePath(`${base}${path.extname(imagePath) || ".jpg"}`, { checkExt: true }));
+  }
+  return toRelPath(txt);
+}
+
+const isPrivatePath = (rel) => /(^|[\\/])private([\\/]|$)/i.test(String(rel || ""));
+
+// Images she may publish: gifts first, then her creations and saved pictures. Private ones never.
+function listPostableImages() {
+  const out = [];
+  for (const dir of ["From you", "Creations", "Pictures"]) {
+    let listing;
+    try {
+      listing = listFolder(dir, { recursive: true, maxItems: 200 });
+    } catch {
+      continue;
+    }
+    out.push(...listing.items.filter((i) => i.type === "image" && !isPrivatePath(i.path) && !/^Pictures\/Gallery\//i.test(i.path)));
+  }
+  return out;
+}
+
+// Files newly dropped into "From you" since the last check.
+function takeNewGifts() {
+  const state = safeReadJson(HOME_STATE_PATH, { seenGifts: [] });
+  const seen = new Set(Array.isArray(state.seenGifts) ? state.seenGifts : []);
+  let items = [];
+  try {
+    items = listFolder("From you", { recursive: true, maxItems: 300 }).items.filter((i) => i.type !== "folder");
+  } catch {
+    return [];
+  }
+  // A file still being copied is picked up on a later pass.
+  const fresh = items.filter((i) => !seen.has(`${i.path}|${i.size}`) && Date.now() - new Date(i.modifiedAt).getTime() > 5000);
+  if (fresh.length) {
+    for (const i of fresh) seen.add(`${i.path}|${i.size}`);
+    safeWriteJson(HOME_STATE_PATH, { seenGifts: [...seen].slice(-500) });
+  }
+  return fresh;
+}
+
+monikaStudio.onPost(mirrorDiaryPost);
+
 module.exports = {
   VAULT_ROOT: VAULT_ROOT_RESOLVED,
+  ensureHome,
+  mirrorDiaryPost,
+  appendDayLog,
+  archivePublished,
+  isPrivatePath,
+  listPostableImages,
+  takeNewGifts,
+  isPrivateHost,
   ensureVault,
   listFolder,
   readFile,

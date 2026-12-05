@@ -126,6 +126,23 @@ async function setHeadless(isHeadless) {
   return getStatus();
 }
 
+// Move the real window holding this tab onto a monitor work area (headed mode only).
+async function placeWindow(p, area) {
+  if (headlessMode || !area) return false;
+  const cdp = await p.context().newCDPSession(p);
+  try {
+    const { windowId } = await cdp.send("Browser.getWindowForTarget");
+    await cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } });
+    await cdp.send("Browser.setWindowBounds", { windowId, bounds: { left: area.x, top: area.y, width: area.w, height: area.h } });
+    await p.bringToFront().catch(() => {});
+    return true;
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
+}
+
+const isHeadless = () => headlessMode;
+
 async function capturePageState(p) {
   try {
     await p.screenshot({ path: SCREENSHOT_PATH, type: "jpeg", quality: 72 });
@@ -242,4 +259,7 @@ module.exports = {
   getStatus,
   getPage,
   getInstagramPage,
+  ensureBrowser,
+  placeWindow,
+  isHeadless,
 };

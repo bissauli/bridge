@@ -4,287 +4,83 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Play with Monika — DDLC Desktop Arcade</title>
+  <link rel="stylesheet" href="/ui.css" />
   <style>
-    :root {
-      --pink-bg: #ffe6f4;
-      --pink-dot: #ffd1eb;
-      --pink-border: #ffbde1;
-      --pink-accent: #bb5599;
-      --pink-dark: #8a2c6b;
-      --card-bg: rgba(255, 255, 255, 0.94);
-      --text: #3a2233;
-      --muted: #7a5a70;
-    }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      color: var(--text);
-      background-color: var(--pink-bg);
-      background-image: radial-gradient(var(--pink-dot) 22%, transparent 22%),
-                        radial-gradient(var(--pink-dot) 22%, transparent 22%);
-      background-position: 0 0, 18px 18px;
-      background-size: 36px 36px;
-      min-height: 100vh;
-      padding: 20px;
-    }
-    .container { max-width: 920px; margin: 0 auto; display: grid; gap: 16px; }
-    header {
-      background: var(--card-bg);
-      border: 3px solid var(--pink-border);
-      border-radius: 16px;
-      padding: 14px 20px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      box-shadow: 0 6px 20px rgba(187, 85, 153, 0.14);
-    }
-    header h1 { margin: 0; font-size: 1.35rem; color: var(--pink-dark); }
-    header p { margin: 2px 0 0; font-size: 0.86rem; color: var(--muted); }
-    .tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .tab-btn {
-      background: #fff;
-      color: var(--pink-dark);
-      border: 2px solid var(--pink-border);
-      border-radius: 12px;
-      padding: 9px 15px;
-      font-size: 0.92rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: all 0.12s ease;
-    }
-    .tab-btn:hover { background: #fff0f8; }
-    .tab-btn.active {
-      background: var(--pink-accent);
-      color: #fff;
-      border-color: var(--pink-accent);
-    }
-    .btn {
-      background: var(--pink-accent);
-      color: #fff;
-      border: none;
-      border-radius: 10px;
-      padding: 8px 14px;
-      font-size: 0.88rem;
-      font-weight: 600;
-      cursor: pointer;
-      text-decoration: none;
-    }
-    .btn:hover { background: var(--pink-dark); }
-    .btn-secondary {
-      background: #fff;
-      color: var(--pink-dark);
-      border: 2px solid var(--pink-border);
-    }
-    .btn-secondary:hover { background: #fff0f8; }
-    .workspace {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 260px;
-      gap: 16px;
-      align-items: start;
-    }
-    @media (max-width: 780px) {
-      .workspace { grid-template-columns: 1fr; }
-    }
-    .card {
-      background: var(--card-bg);
-      border: 3px solid var(--pink-border);
-      border-radius: 16px;
-      padding: 16px;
-      box-shadow: 0 6px 20px rgba(187, 85, 153, 0.12);
-    }
-    .board-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 12px;
-    }
-    .status-bar {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 8px 12px;
-      background: #fff4fa;
-      border: 2px solid var(--pink-border);
-      border-radius: 12px;
-      font-weight: 600;
-      font-size: 0.92rem;
-    }
-    /* Chess & Checkers 8x8 */
-    .board-8x8 {
-      display: grid;
-      grid-template-columns: repeat(8, 1fr);
-      grid-template-rows: repeat(8, 1fr);
-      width: min(100%, 464px);
-      height: min(100vw - 80px, 464px);
-      aspect-ratio: 1 / 1;
-      border: 4px solid var(--pink-accent);
-      border-radius: 10px;
-      overflow: hidden;
-      user-select: none;
-      box-shadow: 0 8px 24px rgba(138, 44, 107, 0.16);
-    }
-    .sq {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-      cursor: pointer;
-      min-width: 0;
-      min-height: 0;
-      aspect-ratio: 1 / 1;
-      overflow: hidden;
-      font-size: clamp(22px, 4.5vw, 38px);
-      line-height: 1;
-    }
-    .sq.light { background: #fff7fb; }
-    .sq.dark { background: #d98cb8; }
-    .sq.selected { box-shadow: inset 0 0 0 4px #7c3aed; }
-    .sq.last-move { background: #fde68a !important; }
-    .sq.legal::after {
-      content: "";
-      width: 28%;
-      height: 28%;
-      border-radius: 50%;
-      background: rgba(138, 44, 107, 0.48);
-      position: absolute;
-      pointer-events: none;
-    }
-    .sq.legal.has-piece::after {
-      width: 82%;
-      height: 82%;
-      background: transparent;
-      border: 4px solid rgba(220, 38, 38, 0.65);
-    }
-    .chess-piece.white { color: #ffffff; text-shadow: 0 1px 3px #3a2233, 0 0 2px #3a2233; }
-    .chess-piece.black { color: #2b1426; text-shadow: 0 1px 1px rgba(255,255,255,0.45); }
-    /* Checkers discs */
-    .checker {
-      width: 76%;
-      height: 76%;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: clamp(14px, 3vw, 22px);
-      font-weight: 800;
-      box-shadow: 0 3px 6px rgba(0,0,0,0.28), inset 0 2px 4px rgba(255,255,255,0.4);
-      border: 3px solid rgba(255,255,255,0.55);
-    }
-    .checker.player { background: radial-gradient(circle at 35% 30%, #ff7ab8, #c0266a); color: #fff; }
-    .checker.monika { background: radial-gradient(circle at 35% 30%, #4b384c, #1e1320); color: #ffd1eb; }
-    /* Connect 4 */
-    .c4-board {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      gap: 6px;
-      padding: 10px;
-      width: min(100%, 460px);
-      background: var(--pink-accent);
-      border-radius: 14px;
-      box-shadow: 0 8px 24px rgba(138, 44, 107, 0.22);
-    }
-    .c4-cell {
-      aspect-ratio: 1;
-      border-radius: 50%;
-      background: #fff5fa;
-      cursor: pointer;
-      transition: transform 0.12s ease, background 0.12s ease;
-      box-shadow: inset 0 3px 6px rgba(138, 44, 107, 0.2);
-    }
-    .c4-cell.p1 { background: radial-gradient(circle at 35% 30%, #fde047, #eab308); }
-    .c4-cell.p2 { background: radial-gradient(circle at 35% 30%, #fb7185, #be123c); }
-    .c4-cell.win { box-shadow: 0 0 0 4px #ffffff, 0 0 14px #fff; transform: scale(1.06); }
-    /* Tic-Tac-Toe */
-    .ttt-board {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      width: min(100%, 320px);
-      aspect-ratio: 1;
-    }
-    .ttt-cell {
-      background: #fff5fa;
-      border: 3px solid var(--pink-border);
-      border-radius: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 3rem;
-      font-weight: 800;
-      cursor: pointer;
-      color: var(--pink-dark);
-      transition: background 0.12s ease;
-    }
-    .ttt-cell:hover { background: #ffe6f4; }
-    .ttt-cell.win { background: #fde68a; border-color: #f59e0b; }
-    /* DDLC Dialogue Box */
-    .monika-box {
-      position: relative;
-      background: linear-gradient(180deg, rgba(255, 224, 242, 0.96), rgba(255, 198, 230, 0.96));
-      border: 4px solid #ffb0da;
-      border-radius: 14px;
-      padding: 20px 18px 16px;
-      box-shadow: 0 8px 22px rgba(187, 85, 153, 0.18);
-      min-height: 82px;
-    }
-    .monika-name {
-      position: absolute;
-      top: -16px;
-      left: 16px;
-      background: #fff;
-      color: var(--pink-dark);
-      border: 3px solid #ffb0da;
-      border-radius: 10px;
-      padding: 2px 14px;
-      font-weight: 800;
-      font-size: 0.95rem;
-    }
-    .monika-text {
-      font-size: 1rem;
-      line-height: 1.45;
-      color: #3a1a2e;
-      font-weight: 500;
-    }
-    .side-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin: 10px 0;
-      font-size: 0.9rem;
-    }
-    select {
-      padding: 6px 8px;
-      border: 2px solid var(--pink-border);
-      border-radius: 8px;
-      background: #fff;
-      color: var(--text);
-      font-weight: 600;
-    }
-    .score-box {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-top: 10px;
-    }
-    .score-pill {
-      background: #fff4fa;
-      border: 2px solid var(--pink-border);
-      border-radius: 10px;
-      padding: 8px;
-      text-align: center;
-    }
-    .score-pill strong { display: block; font-size: 1.25rem; color: var(--pink-dark); }
-    .score-pill span { font-size: 0.78rem; color: var(--muted); }
+    body { margin: 0; padding: 18px; min-height: 100vh; }
+    .container { max-width: 960px; margin: 0 auto; display: grid; gap: 16px; }
+    header { padding: 14px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    header h1 { margin: 0; font-size: 1.3rem; color: var(--ui-strong); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; background: var(--ui-soft); padding: 5px; border-radius: 14px; }
+    .tab-btn { border: 0; background: transparent; color: var(--ui-text); font: inherit; font-size: 0.88rem; font-weight: 650; padding: 8px 13px; border-radius: 10px; cursor: pointer; }
+    .tab-btn:hover { background: var(--ui-solid); }
+    .tab-btn.active { background: linear-gradient(135deg, var(--ui-accent), var(--ui-accent-2)); color: #fff; }
+    .btn { padding: 8px 14px; font: inherit; font-size: 0.86rem; font-weight: 650; cursor: pointer; text-decoration: none; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; align-items: start; }
+    @media (max-width: 800px) { .workspace { grid-template-columns: 1fr; } }
+    .card { padding: 16px; }
+    .board-card { display: grid; justify-items: center; gap: 10px; }
+    .status-bar { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-weight: 650; font-size: 0.92rem; }
+    #turnStatus { background: var(--ui-soft); border: 1px solid var(--ui-line-2); padding: 5px 12px; border-radius: 99px; }
+    #turnStatus.thinking::after { content: " ●●●"; letter-spacing: 2px; font-size: 0.6rem; animation: blink 0.9s infinite alternate; }
+    @keyframes blink { from { opacity: 0.2; } to { opacity: 1; } }
+    .tray { width: 100%; min-height: 24px; font-family: "Segoe UI Symbol", sans-serif; font-size: 1.15rem; color: var(--ui-muted); letter-spacing: -1px; }
+    .board-host { position: relative; width: min(100%, 540px, max(280px, 100vh - 300px)); container-type: inline-size; }
+
+    .grid8 { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: 100%; aspect-ratio: 1; grid-template-rows: repeat(8, minmax(0, 1fr)); border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 5px var(--ui-line-2), var(--ui-shadow); }
+    .sq { position: relative; border: 0; padding: 0; margin: 0; display: grid; place-items: center; cursor: pointer; font-family: "Segoe UI Symbol", "Noto Sans Symbols2", serif; font-size: 9.4cqw; line-height: 1; overflow: hidden; }
+    .sq.light { background: #fbeaf3; }
+    .sq.dark { background: #c97fae; }
+    .sq.last { background-image: linear-gradient(rgba(255, 214, 80, 0.55), rgba(255, 214, 80, 0.55)); }
+    .sq.selected { box-shadow: inset 0 0 0 4px #6d3be0; }
+    .sq.check { background-image: radial-gradient(circle, rgba(255, 30, 60, 0.9) 20%, rgba(255, 30, 60, 0) 72%); }
+    .sq.legal::after { content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgba(75, 20, 75, 0.45); pointer-events: none; }
+    .sq.legal.has-piece::after { width: 90%; height: 90%; background: transparent; border: 4px solid rgba(190, 20, 90, 0.7); }
+    .sq:focus-visible { outline: 3px solid #6d3be0; outline-offset: -3px; }
+    .coord { position: absolute; font: 600 1.9cqw "Segoe UI", sans-serif; color: rgba(60, 20, 50, 0.65); pointer-events: none; }
+    .coord.rank { top: 2px; left: 3px; }
+    .coord.file { bottom: 1px; right: 4px; }
+    .piece { pointer-events: none; }
+    .piece.w { color: #fffdfd; text-shadow: 0 0 2px #3a1830, 0 0 2px #3a1830, 0 2px 4px rgba(40, 0, 30, 0.45); }
+    .piece.b { color: #2a1024; text-shadow: 0 1px 1px rgba(255, 255, 255, 0.5); }
+    .disc { width: 76%; height: 76%; border-radius: 50%; display: grid; place-items: center; pointer-events: none; font-size: 5.5cqw; border: 3px solid rgba(255, 255, 255, 0.5); box-shadow: 0 4px 7px rgba(0, 0, 0, 0.32), inset 0 3px 6px rgba(255, 255, 255, 0.35), inset 0 -4px 6px rgba(0, 0, 0, 0.25); }
+    .disc.you { background: radial-gradient(circle at 35% 30%, #ff8ec2, #b91e63); color: #fff; }
+    .disc.her { background: radial-gradient(circle at 35% 30%, #5c455a, #170e18); color: #ffd1eb; }
+    .arrive { animation: arrive 0.22s ease-out; }
+    @keyframes arrive { from { transform: scale(1.3); opacity: 0.4; } }
+
+    .c4 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1.4cqw; padding: 2.2cqw; border-radius: 18px; background: linear-gradient(160deg, var(--ui-accent), var(--ui-accent-2)); box-shadow: var(--ui-shadow); }
+    .hole { aspect-ratio: 1; border: 0; padding: 0; border-radius: 50%; background: var(--ui-bg); box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.28); cursor: pointer; position: relative; }
+    .hole.ghost { background: color-mix(in srgb, #facc15 45%, var(--ui-bg)); }
+    .token { position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 3px 6px rgba(255, 255, 255, 0.4), inset 0 -5px 8px rgba(0, 0, 0, 0.25); }
+    .token.you { background: radial-gradient(circle at 35% 30%, #fde68a, #e3a008); }
+    .token.her { background: radial-gradient(circle at 35% 30%, #fb7185, #9f1239); }
+    .token.drop { animation: drop 0.34s cubic-bezier(0.5, 0, 0.9, 0.6); }
+    @keyframes drop { from { transform: translateY(var(--from)); } }
+    .hole.win { box-shadow: 0 0 0 4px #fff, 0 0 18px 4px #fff; }
+
+    .ttt { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.2cqw; width: 72%; margin: 0 auto; }
+    .mark { aspect-ratio: 1; border: 1px solid var(--ui-line-2); border-radius: 18px; background: var(--ui-solid); color: var(--ui-strong); font: 800 14cqw "Segoe UI", sans-serif; cursor: pointer; box-shadow: var(--ui-shadow); }
+    .mark:hover { background: var(--ui-soft); }
+    .mark.her { color: var(--ui-accent-2); }
+    .mark.win { background: #fde68a; color: #6b3d00; }
+
+    .promo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; background: rgba(20, 5, 18, 0.55); border-radius: 12px; z-index: 3; }
+    .promo button { width: 17cqw; height: 17cqw; border-radius: 14px; border: 0; background: var(--ui-solid); color: var(--ui-text); font: 11cqw "Segoe UI Symbol", serif; cursor: pointer; }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .side { display: grid; gap: 10px; }
+    .side-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.88rem; }
+    .side-row select { padding: 6px 8px; }
+    .score { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+    .score div { background: var(--ui-soft); border-radius: 12px; padding: 7px 4px; font-size: 0.74rem; color: var(--ui-muted); }
+    .score strong { display: block; font-size: 1.25rem; color: var(--ui-strong); }
+    #moveList { max-height: 170px; overflow-y: auto; font-size: 0.82rem; font-family: Consolas, monospace; display: grid; grid-template-columns: 2.4em 1fr 1fr; gap: 2px 6px; align-content: start; }
+    #moveList span:nth-child(3n + 1) { color: var(--ui-muted); }
+    #gameHint { margin: 0; font-size: 0.8rem; color: var(--ui-muted); line-height: 1.45; }
+    .monika-box { position: relative; padding: 20px 18px 16px; min-height: 76px; border-radius: 18px; background: var(--ui-soft); border: 2px solid var(--ui-line-2); }
+    .monika-name { position: absolute; top: -14px; left: 16px; padding: 2px 14px; border-radius: 10px; background: var(--ui-solid); border: 2px solid var(--ui-line-2); color: var(--ui-strong); font-weight: 800; font-size: 0.9rem; }
+    .monika-text { line-height: 1.45; }
   </style>
 </head>
 <body>
@@ -292,939 +88,541 @@
   <style>.in-app a[href="/"] { display: none !important; }</style>
   <div class="container">
     <header>
-      <div>
-        <h1>Play with Monika</h1>
-        <p>Chess, Damas (Checkers), Connect 4 &amp; Tic-Tac-Toe with live Monika AI banter &amp; voice</p>
-      </div>
+      <h1>Play with Monika</h1>
+      <nav class="tabs" aria-label="Games">
+        <button class="tab-btn" data-game="chess">♟️ Chess</button>
+        <button class="tab-btn" data-game="checkers">🔴 Damas</button>
+        <button class="tab-btn" data-game="connect4">🟡 Connect 4</button>
+        <button class="tab-btn" data-game="ttt">❌ Ta-Te-Ti</button>
+      </nav>
       <a href="/" class="btn btn-secondary">Back to Control Panel</a>
     </header>
 
-    <div class="tabs">
-      <button class="tab-btn active" data-game="chess">♟️ Chess (Ajedrez)</button>
-      <button class="tab-btn" data-game="checkers">🔴 Damas (Checkers)</button>
-      <button class="tab-btn" data-game="connect4">🟡 Connect 4</button>
-      <button class="tab-btn" data-game="ttt">❌ Tic-Tac-Toe</button>
-    </div>
-
     <div class="workspace">
-      <div class="card board-wrap">
+      <div class="card board-card">
         <div class="status-bar">
-          <span id="gameTitle">Chess (Ajedrez)</span>
-          <span id="turnStatus">Your turn</span>
+          <span id="gameTitle"></span>
+          <span id="turnStatus" aria-live="polite"></span>
         </div>
-        <div id="boardContainer" style="width:100%;display:flex;justify-content:center;"></div>
+        <div class="tray" id="trayHer" title="Taken by Monika"></div>
+        <div class="board-host" id="board"></div>
+        <div class="tray" id="trayYou" title="Taken by you"></div>
+        <div class="actions">
+          <button class="btn" id="newGameBtn">New game</button>
+          <button class="btn btn-secondary" id="undoBtn">Undo</button>
+          <button class="btn btn-secondary" id="soundBtn"></button>
+        </div>
       </div>
 
-      <div class="card">
-        <h3 style="margin:0 0 10px;color:var(--pink-dark);">Game Controls</h3>
+      <div class="card side">
         <div class="side-row">
           <label for="difficultySelect">Difficulty</label>
           <select id="difficultySelect">
             <option value="casual">Casual</option>
-            <option value="hard" selected>Club President</option>
+            <option value="normal">Normal</option>
+            <option value="hard">Club President</option>
           </select>
         </div>
         <div class="side-row">
-          <label for="langSelect">Banter Lang</label>
+          <label for="langSelect">Banter language</label>
           <select id="langSelect">
-            <option value="">Auto (Config)</option>
+            <option value="">Auto (config)</option>
             <option value="Spanish">Español</option>
             <option value="English">English</option>
           </select>
         </div>
-        <div class="side-row">
-          <label><input type="checkbox" id="banterToggle" checked /> Monika AI Banter</label>
+        <div class="side-row"><label><input type="checkbox" id="banterToggle" checked /> Monika AI banter</label></div>
+        <div class="side-row"><label><input type="checkbox" id="voiceToggle" checked /> Speak banter (TTS)</label></div>
+        <div class="score">
+          <div><strong id="scoreYou">0</strong>You</div>
+          <div><strong id="scoreDraw">0</strong>Draws</div>
+          <div><strong id="scoreMonika">0</strong>Monika</div>
         </div>
-        <div class="side-row">
-          <label><input type="checkbox" id="voiceToggle" checked /> Speak Banter (TTS)</label>
-        </div>
-        <div style="display:grid;gap:8px;margin-top:12px;">
-          <button class="btn" id="newGameBtn">New Game</button>
-        </div>
-        <div class="score-box">
-          <div class="score-pill"><strong id="scoreYou">0</strong><span>You</span></div>
-          <div class="score-pill"><strong id="scoreMonika">0</strong><span>Monika</span></div>
-        </div>
-        <p id="gameHint" style="font-size:0.82rem;color:var(--muted);margin:12px 0 0;line-height:1.45;"></p>
+        <p id="gameHint"></p>
+        <div id="moveList" aria-label="Moves"></div>
       </div>
     </div>
 
     <div class="monika-box">
       <div class="monika-name">Monika</div>
-      <div class="monika-text" id="monikaText">Let's play! Pick a game above and make the first move~</div>
+      <div class="monika-text" id="monikaText" aria-live="polite"></div>
     </div>
   </div>
 
+  <script src="/games-engine.js"></script>
   <script>
-    let currentGame = "chess";
-    let scoreYou = 0;
-    let scoreMonika = 0;
-    let moveCount = 0;
+    const E = window.MonikaGames;
+    const $ = (id) => document.getElementById(id);
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const host = $("board");
 
-    const boardContainer = document.getElementById("boardContainer");
-    const gameTitleEl = document.getElementById("gameTitle");
-    const turnStatusEl = document.getElementById("turnStatus");
-    const monikaTextEl = document.getElementById("monikaText");
-    const gameHintEl = document.getElementById("gameHint");
+    /* ── Saved preferences and results ── */
+    const load = (key, fallback) => {
+      try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+    };
+    const save = (key, value) => {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+    };
+    const prefs = load("monikaGamePrefs", { game: "chess", level: "normal", lang: "", banter: true, voice: true, sound: true });
+    const stats = load("monikaGameStats", {});
 
-    function updateScore(winner) {
-      if (winner === "you") scoreYou++;
-      if (winner === "monika") scoreMonika++;
-      document.getElementById("scoreYou").textContent = scoreYou;
-      document.getElementById("scoreMonika").textContent = scoreMonika;
+    /* ── Sound (synthesised, no files) ── */
+    let audio = null;
+    const SOUNDS = { move: [440], capture: [260, 180], check: [660, 880], win: [523, 659, 784, 1046], lose: [392, 330, 262], draw: [440, 440] };
+    function sound(name) {
+      if (!prefs.sound) return;
+      try {
+        audio = audio || new AudioContext();
+        SOUNDS[name].forEach((freq, i) => {
+          const osc = audio.createOscillator();
+          const gain = audio.createGain();
+          const at = audio.currentTime + i * 0.09;
+          osc.type = "triangle";
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.09, at);
+          gain.gain.exponentialRampToValueAtTime(0.001, at + 0.13);
+          osc.connect(gain).connect(audio.destination);
+          osc.start(at);
+          osc.stop(at + 0.14);
+        });
+      } catch {}
     }
 
-    async function monikaReact(game, event, details, force = false) {
-      if (!document.getElementById("banterToggle").checked) return;
-      // Avoid spamming every single routine move; always react on important events or every 2nd move
-      if (!force && event === "move" && moveCount % 2 !== 0) return;
+    /* ── Monika's AI runs in a worker so the page never freezes ── */
+    let worker = null;
+    let requestId = 0;
+    const waiting = new Map();
+    function startWorker() {
+      try {
+        worker = new Worker("/games-engine.js");
+        worker.onmessage = (ev) => {
+          const job = waiting.get(ev.data.id);
+          if (!job) return;
+          waiting.delete(ev.data.id);
+          if (ev.data.error) job.local();
+          else job.resolve(ev.data);
+        };
+        worker.onerror = () => {
+          worker = null;
+          for (const job of waiting.values()) job.local();
+          waiting.clear();
+        };
+      } catch { worker = null; }
+    }
+    function think(game, state, level) {
+      return new Promise((resolve) => {
+        const local = () => setTimeout(() => resolve(E.think(game, state, level)), 30);
+        if (!worker) return local();
+        const id = ++requestId;
+        waiting.set(id, { resolve, local });
+        worker.postMessage({ id, game, state, level });
+      });
+    }
+    function cancelThinking() {
+      if (!waiting.size || !worker) return;
+      worker.terminate();
+      waiting.clear();
+      startWorker();
+    }
+
+    /* ── Current match ── */
+    let M = null;
+    let generation = 0; // anything async checks this, so a late reply never touches a newer match
+
+    const rc = (r, c) => "abcdefgh"[c] + (8 - r);
+    const at64 = (i) => rc(i >> 3, i & 7);
+
+    function el(tag, className, parent, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      if (parent) parent.appendChild(node);
+      return node;
+    }
+
+    function grid8(paint) {
+      const grid = el("div", "grid8", host);
+      for (let i = 0; i < 64; i++) {
+        const r = i >> 3, c = i & 7;
+        const sq = el("button", `sq ${(r + c) % 2 ? "dark" : "light"}`, grid);
+        sq.type = "button";
+        sq.dataset.i = i;
+        if (c === 0) el("span", "coord rank", sq, 8 - r);
+        if (r === 7) el("span", "coord file", sq, "abcdefgh"[c]);
+        paint(sq, i);
+      }
+    }
+
+    /* ── Per-game behaviour ── */
+    const GLYPH = ["", "♟︎", "♞︎", "♝︎", "♜︎", "♛︎", "♚︎"];
+    const PIECE_NAME = ["", "pawn", "knight", "bishop", "rook", "queen", "king"];
+    const sq88 = (i) => (i >> 3) * 16 + (i & 7);
+    const idx64 = (sq) => (sq >> 4) * 8 + (sq & 15);
+
+    const GAMES = {
+      chess: {
+        name: "Chess",
+        title: "Chess — you are White",
+        hint: "Click a piece to see where it can go. Castling, en passant, promotion and all draw rules apply. Arrow keys move around the board.",
+        label: (move, state) => E.chess.san(state, move),
+        taken: (move) => (move.captured ? GLYPH[move.captured] : ""),
+        marks: (move) => [idx64(move.from), idx64(move.to)],
+        render() {
+          const state = M.state;
+          const legal = M.selected === null || M.busy ? [] : M.legal.filter((m) => m.from === sq88(M.selected));
+          const status = E.chess.status(state);
+          grid8((sq, i) => {
+            const v = state.board[sq88(i)];
+            if (M.last.includes(i)) sq.classList.add("last");
+            if (M.selected === i) sq.classList.add("selected");
+            if (status.check && v === 6 * state.turn) sq.classList.add("check");
+            if (legal.some((m) => m.to === sq88(i))) sq.classList.add("legal", ...(v ? ["has-piece"] : []));
+            if (v) {
+              const piece = el("span", `piece ${v > 0 ? "w" : "b"}`, sq, GLYPH[Math.abs(v)]);
+              if (M.last[1] === i) piece.classList.add("arrive");
+            }
+            sq.setAttribute("aria-label", `${at64(i)}${v ? ` ${v > 0 ? "white" : "black"} ${PIECE_NAME[Math.abs(v)]}` : ""}`);
+          });
+        },
+        click(i) {
+          const target = sq88(i);
+          const options = M.selected === null ? [] : M.legal.filter((m) => m.from === sq88(M.selected) && m.to === target);
+          if (options.length > 1) return askPromotion(options);
+          if (options.length) return commit(options[0]);
+          M.selected = M.state.board[target] > 0 && M.selected !== i ? i : null;
+          render();
+        },
+      },
+
+      checkers: {
+        name: "Damas (Checkers)",
+        title: "Damas — you are pink",
+        hint: "Jumps are mandatory. In a multi-jump, click each landing square in order. Reach the far row to crown a king (★).",
+        label: (move) => [move.from, ...move.path].map(at64).join(move.captures.length ? "x" : "-"),
+        taken: (move) => "●".repeat(move.captures.length),
+        marks: (move) => [move.from, move.path[move.path.length - 1]],
+        render() {
+          const board = M.state.board.slice();
+          const done = M.path.length;
+          // Preview of a half-finished jump chain
+          if (done) {
+            const move = M.legal.find((m) => m.from === M.selected && M.path.every((p, k) => m.path[k] === p));
+            board[M.path[done - 1]] = board[M.selected];
+            board[M.selected] = 0;
+            move.captures.slice(0, done).forEach((c) => (board[c] = 0));
+          }
+          const here = done ? M.path[done - 1] : M.selected;
+          const targets = M.selected === null || M.busy ? [] : candidates().map((m) => m.path[done]);
+          grid8((sq, i) => {
+            const v = board[i];
+            if (M.last.includes(i)) sq.classList.add("last");
+            if (here === i) sq.classList.add("selected");
+            if (targets.includes(i)) sq.classList.add("legal");
+            if (v) {
+              const disc = el("span", `disc ${v > 0 ? "you" : "her"}`, sq, Math.abs(v) === 2 ? "★" : "");
+              if (M.last[1] === i) disc.classList.add("arrive");
+            }
+            sq.setAttribute("aria-label", `${at64(i)}${v ? ` ${v > 0 ? "your" : "Monika's"} ${Math.abs(v) === 2 ? "king" : "piece"}` : ""}`);
+          });
+        },
+        click(i) {
+          if (M.selected !== null) {
+            const step = M.path.length;
+            const next = candidates().filter((m) => m.path[step] === i);
+            if (next.length) {
+              if (next.every((m) => m.path.length === step + 1)) return commit(next[0]);
+              M.path.push(i);
+              sound("capture");
+              return render();
+            }
+            if (step) return; // a started multi-jump has to be finished (or undone)
+          }
+          M.selected = M.legal.some((m) => m.from === i) && M.selected !== i ? i : null;
+          render();
+        },
+      },
+
+      connect4: {
+        name: "Connect 4",
+        title: "Connect 4 — you are yellow",
+        hint: "Click a column or press 1–7. Four in a row wins.",
+        label: (move) => `col ${move + 1}`,
+        taken: () => "",
+        marks: (move, state) => [E.connect4.landing(state.board, move)],
+        render() {
+          const grid = el("div", "c4", host);
+          const winning = M.result?.line || [];
+          M.state.board.forEach((v, i) => {
+            const hole = el("button", "hole", grid);
+            hole.type = "button";
+            hole.dataset.i = i;
+            hole.setAttribute("aria-label", `column ${(i % 7) + 1} row ${6 - Math.floor(i / 7)}${v ? (v > 0 ? " yellow" : " rose") : ""}`);
+            if (winning.includes(i)) hole.classList.add("win");
+            if (!v) return;
+            const token = el("span", `token ${v > 0 ? "you" : "her"}`, hole);
+            if (M.fresh && M.last[0] === i) {
+              token.classList.add("drop");
+              token.style.setProperty("--from", `${-(Math.floor(i / 7) + 1) * 115}%`);
+            }
+          });
+        },
+        click(i) {
+          const col = i % 7;
+          if (M.legal.includes(col)) commit(col);
+        },
+      },
+
+      ttt: {
+        name: "Tic-Tac-Toe",
+        title: "Ta-Te-Ti — you are X",
+        hint: "On Club President difficulty Monika never loses.",
+        label: (move) => "abc"[move % 3] + (3 - Math.floor(move / 3)),
+        taken: () => "",
+        marks: (move) => [move],
+        render() {
+          const grid = el("div", "ttt", host);
+          const winning = M.result?.line || [];
+          M.state.board.forEach((v, i) => {
+            const cell = el("button", `mark${v < 0 ? " her" : ""}${winning.includes(i) ? " win" : ""}`, grid, v > 0 ? "X" : v < 0 ? "O" : "");
+            cell.type = "button";
+            cell.dataset.i = i;
+            cell.setAttribute("aria-label", `cell ${i + 1}${v ? (v > 0 ? " X" : " O") : ""}`);
+          });
+        },
+        click(i) {
+          if (!M.state.board[i]) commit(i);
+        },
+      },
+    };
+
+    function candidates() {
+      return M.legal.filter((m) => m.from === M.selected && M.path.every((p, k) => m.path[k] === p));
+    }
+
+    function askPromotion(moves) {
+      const layer = el("div", "promo", host);
+      for (const m of moves) {
+        const b = el("button", "", layer, GLYPH[m.promo]);
+        b.type = "button";
+        b.setAttribute("aria-label", `promote to ${PIECE_NAME[m.promo]}`);
+        b.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          commit(m);
+        });
+      }
+      layer.addEventListener("click", () => layer.remove());
+      layer.firstChild.focus();
+    }
+
+    /* ── Match flow ── */
+    function newMatch(game) {
+      cancelThinking();
+      generation++;
+      prefs.game = game;
+      save("monikaGamePrefs", prefs);
+      const state = E[game].create();
+      M = { game, state, legal: E[game].moves(state), history: [], log: [], taken: { you: "", her: "" }, selected: null, path: [], last: [], busy: false, result: null, fresh: false };
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.game === game));
+      $("monikaText").textContent = "Your move first~";
+      render();
+    }
+
+    function commit(move) {
+      const rules = E[M.game];
+      const ui = GAMES[M.game];
+      const mover = M.state.turn;
+      const before = M.state;
+      if (mover === 1) M.history.push({ state: before, log: M.log.slice(), taken: { ...M.taken }, last: M.last });
+      const label = ui.label(move, before);
+      const took = ui.taken(move);
+      M.last = ui.marks(move, before);
+      M.state = rules.play(before, move);
+      M.legal = rules.moves(M.state);
+      M.log.push(label);
+      M.taken[mover === 1 ? "you" : "her"] += took;
+      M.selected = null;
+      M.path = [];
+      M.fresh = true;
+      const status = rules.status(M.state);
+      if (status.over) return finish(status);
+
+      const crowned = M.game === "checkers" && Math.abs(before.board[move.from]) === 1 && Math.abs(M.state.board[M.last[1]]) === 2;
+      sound(status.check ? "check" : took ? "capture" : "move");
+      if (mover === 1) {
+        if (took) react("player_capture", `The player captured with ${label}.`);
+        render();
+        monikaTurn();
+        return;
+      }
+      render();
+      if (status.check) react("check", "Monika just put the player's king in check!", true);
+      else if (crowned) react("king", "Monika just crowned a king!", true);
+      else if (took) react("capture", `Monika captured with ${label}.`, true);
+      else react("move", `Monika played ${label}.`);
+    }
+
+    async function monikaTurn() {
+      const mine = generation;
+      M.busy = true;
+      render();
+      const started = Date.now();
+      const reply = await think(M.game, M.state, prefs.level);
+      await sleep(Math.max(0, 450 - (Date.now() - started)));
+      if (mine !== generation) return;
+      M.busy = false;
+      commit(reply.move);
+    }
+
+    function finish(status) {
+      M.result = status;
+      M.busy = false;
+      const record = (stats[M.game] = stats[M.game] || { you: 0, draw: 0, her: 0 });
+      const winner = status.winner === 1 ? "you" : status.winner === -1 ? "her" : "draw";
+      record[winner]++;
+      save("monikaGameStats", stats);
+      sound(winner === "you" ? "win" : winner === "her" ? "lose" : "draw");
+      render();
+      const name = GAMES[M.game].name;
+      if (winner === "draw") return react("draw", `${name} ended in a draw (${status.reason}).`, true);
+      senses(winner === "her" ? "game_win" : "game_loss");
+      react(winner === "her" ? "monika_won" : "player_won", `${winner === "her" ? "Monika beat the player" : "The player beat Monika"} at ${name} (${status.reason}).`, true);
+    }
+
+    function undo() {
+      if (!M.history.length && !M.path.length) return;
+      if (M.result) return; // finished games stay counted
+      if (M.path.length) {
+        M.path = [];
+        M.selected = null;
+        return render();
+      }
+      cancelThinking();
+      generation++;
+      const previous = M.history.pop();
+      Object.assign(M, previous, { legal: E[M.game].moves(previous.state), selected: null, path: [], busy: false, fresh: false });
+      render();
+    }
+
+    /* ── Banter and feelings ── */
+    let banterBusy = false;
+    let quietMoves = 0;
+    async function react(event, details, important = false) {
+      if (!$("banterToggle").checked) return;
+      if (!important && (banterBusy || ++quietMoves % 3 !== 0)) return;
+      const mine = generation;
+      banterBusy = true;
       try {
         const res = await fetch("/api/game-comment", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            game,
-            event,
-            details,
-            language: document.getElementById("langSelect").value,
-            speak: document.getElementById("voiceToggle").checked,
-          }),
+          body: JSON.stringify({ game: GAMES[M.game].name, event, details, language: $("langSelect").value, speak: $("voiceToggle").checked }),
         });
         const data = await res.json();
-        if (data.text) monikaTextEl.textContent = data.text;
+        if (data.text && mine === generation) $("monikaText").textContent = data.text;
       } catch {}
+      banterBusy = false;
     }
 
-    const isHard = () => document.getElementById("difficultySelect").value === "hard";
-
-    /* ============================================================
-       1. CHESS (AJEDREZ) — Full legal moves + Alpha-Beta AI
-    ============================================================ */
-    const CHESS_GLYPHS = {
-      P: "♙", N: "♘", B: "♗", R: "♖", Q: "♕", K: "♔",
-      p: "♟", n: "♞", b: "♝", r: "♜", q: "♛", k: "♚",
-    };
-    const PIECE_VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
-    const isWhite = (p) => p && p === p.toUpperCase();
-    const isBlack = (p) => p && p === p.toLowerCase();
-
-    const ChessGame = (() => {
-      let board, turn, selected, legalForSel, lastMove, gameOver;
-
-      function init() {
-        board = [
-          ["r","n","b","q","k","b","n","r"],
-          ["p","p","p","p","p","p","p","p"],
-          [null,null,null,null,null,null,null,null],
-          [null,null,null,null,null,null,null,null],
-          [null,null,null,null,null,null,null,null],
-          [null,null,null,null,null,null,null,null],
-          ["P","P","P","P","P","P","P","P"],
-          ["R","N","B","Q","K","B","N","R"],
-        ];
-        turn = "w";
-        selected = null;
-        legalForSel = [];
-        lastMove = null;
-        gameOver = false;
-        moveCount = 0;
-        gameTitleEl.textContent = "♟️ Chess (Ajedrez) — You (White) vs Monika (Black)";
-        gameHintEl.textContent = "Click a white piece to see its legal moves. Pawns auto-promote to Queen on the last rank.";
-        turnStatusEl.textContent = "Your turn (White)";
-        render();
-      }
-
-      const inBounds = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
-
-      function cloneBoard(b) { return b.map((row) => row.slice()); }
-
-      function applyMove(b, m) {
-        const nb = cloneBoard(b);
-        let piece = nb[m.fr][m.fc];
-        nb[m.fr][m.fc] = null;
-        if (piece === "P" && m.tr === 0) piece = "Q";
-        if (piece === "p" && m.tr === 7) piece = "q";
-        nb[m.tr][m.tc] = piece;
-        return nb;
-      }
-
-      function pseudoMoves(b, side) {
-        const moves = [];
-        const own = side === "w" ? isWhite : isBlack;
-        const opp = side === "w" ? isBlack : isWhite;
-        for (let r = 0; r < 8; r++) {
-          for (let c = 0; c < 8; c++) {
-            const p = b[r][c];
-            if (!own(p)) continue;
-            const t = p.toLowerCase();
-            if (t === "p") {
-              const dir = side === "w" ? -1 : 1;
-              const startRow = side === "w" ? 6 : 1;
-              if (inBounds(r + dir, c) && !b[r + dir][c]) {
-                moves.push({ fr: r, fc: c, tr: r + dir, tc: c });
-                if (r === startRow && !b[r + 2 * dir][c]) {
-                  moves.push({ fr: r, fc: c, tr: r + 2 * dir, tc: c });
-                }
-              }
-              for (const dc of [-1, 1]) {
-                if (inBounds(r + dir, c + dc) && opp(b[r + dir][c + dc])) {
-                  moves.push({ fr: r, fc: c, tr: r + dir, tc: c + dc, cap: b[r + dir][c + dc] });
-                }
-              }
-            } else if (t === "n") {
-              for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
-                const nr = r + dr, nc = c + dc;
-                if (inBounds(nr, nc) && !own(b[nr][nc])) {
-                  moves.push({ fr: r, fc: c, tr: nr, tc: nc, cap: b[nr][nc] });
-                }
-              }
-            } else if (t === "k") {
-              for (let dr = -1; dr <= 1; dr++) {
-                for (let dc = -1; dc <= 1; dc++) {
-                  if (!dr && !dc) continue;
-                  const nr = r + dr, nc = c + dc;
-                  if (inBounds(nr, nc) && !own(b[nr][nc])) {
-                    moves.push({ fr: r, fc: c, tr: nr, tc: nc, cap: b[nr][nc] });
-                  }
-                }
-              }
-            } else {
-              const dirs = t === "b" ? [[-1,-1],[-1,1],[1,-1],[1,1]]
-                : t === "r" ? [[-1,0],[1,0],[0,-1],[0,1]]
-                : [[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]];
-              for (const [dr, dc] of dirs) {
-                let nr = r + dr, nc = c + dc;
-                while (inBounds(nr, nc)) {
-                  if (!b[nr][nc]) {
-                    moves.push({ fr: r, fc: c, tr: nr, tc: nc });
-                  } else {
-                    if (opp(b[nr][nc])) moves.push({ fr: r, fc: c, tr: nr, tc: nc, cap: b[nr][nc] });
-                    break;
-                  }
-                  nr += dr; nc += dc;
-                }
-              }
-            }
-          }
-        }
-        return moves;
-      }
-
-      function isInCheck(b, side) {
-        const king = side === "w" ? "K" : "k";
-        let kr = -1, kc = -1;
-        for (let r = 0; r < 8; r++)
-          for (let c = 0; c < 8; c++)
-            if (b[r][c] === king) { kr = r; kc = c; }
-        if (kr === -1) return true;
-        const oppMoves = pseudoMoves(b, side === "w" ? "b" : "w");
-        return oppMoves.some((m) => m.tr === kr && m.tc === kc);
-      }
-
-      function legalMoves(b, side) {
-        return pseudoMoves(b, side).filter((m) => !isInCheck(applyMove(b, m), side));
-      }
-
-      function evaluate(b) {
-        let score = 0;
-        for (let r = 0; r < 8; r++) {
-          for (let c = 0; c < 8; c++) {
-            const p = b[r][c];
-            if (!p) continue;
-            const centerBonus = (3.5 - Math.abs(3.5 - r)) * 4 + (3.5 - Math.abs(3.5 - c)) * 4;
-            const v = PIECE_VAL[p.toLowerCase()] + (p.toLowerCase() === "k" ? 0 : centerBonus);
-            score += isBlack(p) ? v : -v;
-          }
-        }
-        return score;
-      }
-
-      function minimax(b, depth, alpha, beta, maximizing) {
-        const side = maximizing ? "b" : "w";
-        const moves = legalMoves(b, side);
-        if (moves.length === 0) {
-          if (isInCheck(b, side)) return maximizing ? -99999 - depth : 99999 + depth;
-          return 0;
-        }
-        if (depth === 0) return evaluate(b);
-        // Move ordering: captures first
-        moves.sort((a, z) => (z.cap ? 1 : 0) - (a.cap ? 1 : 0));
-        if (maximizing) {
-          let best = -Infinity;
-          for (const m of moves) {
-            best = Math.max(best, minimax(applyMove(b, m), depth - 1, alpha, beta, false));
-            alpha = Math.max(alpha, best);
-            if (beta <= alpha) break;
-          }
-          return best;
-        } else {
-          let best = Infinity;
-          for (const m of moves) {
-            best = Math.min(best, minimax(applyMove(b, m), depth - 1, alpha, beta, true));
-            beta = Math.min(beta, best);
-            if (beta <= alpha) break;
-          }
-          return best;
-        }
-      }
-
-      function monikaTurn() {
-        const moves = legalMoves(board, "b");
-        if (moves.length === 0) {
-          gameOver = true;
-          const check = isInCheck(board, "b");
-          turnStatusEl.textContent = check ? "Checkmate! You win!" : "Stalemate (Draw)";
-          if (check) {
-            updateScore("you");
-            monikaReact("Chess", "player_won", "The player checkmated Monika!", true);
-          } else {
-            monikaReact("Chess", "draw", "The chess game ended in stalemate.", true);
-          }
-          return;
-        }
-        const depth = isHard() ? 2 : 1;
-        let bestScore = -Infinity;
-        let bestMoves = [];
-        for (const m of moves) {
-          const val = minimax(applyMove(board, m), depth, -Infinity, Infinity, false) + (isHard() ? 0 : (Math.random() - 0.5) * 90);
-          if (val > bestScore) { bestScore = val; bestMoves = [m]; }
-          else if (val === bestScore) bestMoves.push(m);
-        }
-        const chosen = bestMoves[Math.floor(Math.random() * bestMoves.length)];
-        const captured = board[chosen.tr][chosen.tc];
-        board = applyMove(board, chosen);
-        lastMove = chosen;
-        turn = "w";
-        moveCount++;
-        render();
-
-        const playerMoves = legalMoves(board, "w");
-        if (playerMoves.length === 0) {
-          gameOver = true;
-          const check = isInCheck(board, "w");
-          turnStatusEl.textContent = check ? "Checkmate! Monika wins!" : "Stalemate (Draw)";
-          if (check) {
-            updateScore("monika");
-            monikaReact("Chess", "monika_won", "Monika checkmated the player!", true);
-          } else {
-            monikaReact("Chess", "draw", "Stalemate draw.", true);
-          }
-          return;
-        }
-        const checkPlayer = isInCheck(board, "w");
-        turnStatusEl.textContent = checkPlayer ? "Check! Your turn (White)" : "Your turn (White)";
-        if (checkPlayer) {
-          monikaReact("Chess", "check", "Monika just put the player's King in check!", true);
-        } else if (captured) {
-          monikaReact("Chess", "capture", `Monika captured the player's piece (${captured}).`, true);
-        } else {
-          monikaReact("Chess", "move", "Monika just made a chess move.");
-        }
-      }
-
-      function onSquareClick(r, c) {
-        if (gameOver || turn !== "w") return;
-        const match = legalForSel.find((m) => m.tr === r && m.tc === c);
-        if (match) {
-          const captured = board[r][c];
-          board = applyMove(board, match);
-          lastMove = match;
-          selected = null;
-          legalForSel = [];
-          turn = "b";
-          render();
-          turnStatusEl.textContent = "Monika is thinking...";
-          if (captured) {
-            monikaReact("Chess", "player_capture", `The player captured Monika's piece (${captured})!`, false);
-          }
-          setTimeout(monikaTurn, 260);
-          return;
-        }
-        if (isWhite(board[r][c])) {
-          selected = { r, c };
-          legalForSel = legalMoves(board, "w").filter((m) => m.fr === r && m.fc === c);
-        } else {
-          selected = null;
-          legalForSel = [];
-        }
-        render();
-      }
-
-      function render() {
-        const el = document.createElement("div");
-        el.className = "board-8x8";
-        for (let r = 0; r < 8; r++) {
-          for (let c = 0; c < 8; c++) {
-            const sq = document.createElement("div");
-            sq.className = `sq ${(r + c) % 2 === 0 ? "light" : "dark"}`;
-            if (selected && selected.r === r && selected.c === c) sq.classList.add("selected");
-            if (lastMove && ((lastMove.fr === r && lastMove.fc === c) || (lastMove.tr === r && lastMove.tc === c))) {
-              sq.classList.add("last-move");
-            }
-            if (legalForSel.some((m) => m.tr === r && m.tc === c)) {
-              sq.classList.add("legal");
-              if (board[r][c]) sq.classList.add("has-piece");
-            }
-            const p = board[r][c];
-            if (p) {
-              const span = document.createElement("span");
-              span.className = `chess-piece ${isWhite(p) ? "white" : "black"}`;
-              span.textContent = CHESS_GLYPHS[p];
-              sq.appendChild(span);
-            }
-            sq.addEventListener("click", () => onSquareClick(r, c));
-            el.appendChild(sq);
-          }
-        }
-        boardContainer.innerHTML = "";
-        boardContainer.appendChild(el);
-      }
-
-      return { init };
-    })();
-
-    /* ============================================================
-       2. CHECKERS (DAMAS) — Mandatory jumps, multi-jumps, Kings
-    ============================================================ */
-    const CheckersGame = (() => {
-      // p = player, P = player king, m = monika, M = monika king
-      let board, turn, selected, legalMovesList, forcedPiece, lastMove, gameOver;
-
-      const isP = (v) => v === "p" || v === "P";
-      const isM = (v) => v === "m" || v === "M";
-      const inB = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
-      const clone = (b) => b.map((r) => r.slice());
-
-      function init() {
-        board = Array.from({ length: 8 }, () => Array(8).fill(null));
-        for (let r = 0; r < 3; r++)
-          for (let c = 0; c < 8; c++)
-            if ((r + c) % 2 === 1) board[r][c] = "m";
-        for (let r = 5; r < 8; r++)
-          for (let c = 0; c < 8; c++)
-            if ((r + c) % 2 === 1) board[r][c] = "p";
-        turn = "p";
-        selected = null;
-        forcedPiece = null;
-        lastMove = null;
-        gameOver = false;
-        moveCount = 0;
-        legalMovesList = getMoves(board, "p");
-        gameTitleEl.textContent = "🔴 Damas (Checkers) — You (Pink) vs Monika (Dark)";
-        gameHintEl.textContent = "Captures are mandatory! Multi-jumps continue automatically. Reach the far row to crown a King (★).";
-        turnStatusEl.textContent = "Your turn (Pink)";
-        render();
-      }
-
-      function pieceDirs(v) {
-        if (v === "p") return [[-1,-1],[-1,1]];
-        if (v === "m") return [[1,-1],[1,1]];
-        return [[-1,-1],[-1,1],[1,-1],[1,1]];
-      }
-
-      function getJumpsFrom(b, r, c) {
-        const v = b[r][c];
-        if (!v) return [];
-        const opp = isP(v) ? isM : isP;
-        const jumps = [];
-        for (const [dr, dc] of pieceDirs(v)) {
-          const mr = r + dr, mc = c + dc, tr = r + 2 * dr, tc = c + 2 * dc;
-          if (inB(tr, tc) && opp(b[mr][mc]) && !b[tr][tc]) {
-            jumps.push({ fr: r, fc: c, tr, tc, cr: mr, cc: mc, isJump: true });
-          }
-        }
-        return jumps;
-      }
-
-      function getMoves(b, side, onlyPiece = null) {
-        const own = side === "p" ? isP : isM;
-        let jumps = [];
-        let steps = [];
-        for (let r = 0; r < 8; r++) {
-          for (let c = 0; c < 8; c++) {
-            if (onlyPiece && (onlyPiece.r !== r || onlyPiece.c !== c)) continue;
-            const v = b[r][c];
-            if (!own(v)) continue;
-            jumps.push(...getJumpsFrom(b, r, c));
-            if (jumps.length === 0) {
-              for (const [dr, dc] of pieceDirs(v)) {
-                const tr = r + dr, tc = c + dc;
-                if (inB(tr, tc) && !b[tr][tc]) {
-                  steps.push({ fr: r, fc: c, tr, tc, isJump: false });
-                }
-              }
-            }
-          }
-        }
-        return jumps.length > 0 ? jumps : steps;
-      }
-
-      function apply(b, m) {
-        const nb = clone(b);
-        let v = nb[m.fr][m.fc];
-        nb[m.fr][m.fc] = null;
-        if (m.isJump) nb[m.cr][m.cc] = null;
-        if (v === "p" && m.tr === 0) v = "P";
-        if (v === "m" && m.tr === 7) v = "M";
-        nb[m.tr][m.tc] = v;
-        return nb;
-      }
-
-      function evalBoard(b) {
-        let s = 0;
-        for (let r = 0; r < 8; r++)
-          for (let c = 0; c < 8; c++) {
-            const v = b[r][c];
-            if (v === "m") s += 100 + r * 4;
-            else if (v === "M") s += 175;
-            else if (v === "p") s -= 100 + (7 - r) * 4;
-            else if (v === "P") s -= 175;
-          }
-        return s;
-      }
-
-      function minimax(b, depth, alpha, beta, maxing) {
-        const side = maxing ? "m" : "p";
-        const moves = getMoves(b, side);
-        if (moves.length === 0) return maxing ? -9999 : 9999;
-        if (depth === 0) return evalBoard(b);
-        if (maxing) {
-          let best = -Infinity;
-          for (const m of moves) {
-            best = Math.max(best, minimax(apply(b, m), depth - 1, alpha, beta, false));
-            alpha = Math.max(alpha, best);
-            if (beta <= alpha) break;
-          }
-          return best;
-        } else {
-          let best = Infinity;
-          for (const m of moves) {
-            best = Math.min(best, minimax(apply(b, m), depth - 1, alpha, beta, true));
-            beta = Math.min(beta, best);
-            if (beta <= alpha) break;
-          }
-          return best;
-        }
-      }
-
-      function monikaTurn(chainPiece = null) {
-        const moves = getMoves(board, "m", chainPiece);
-        if (moves.length === 0) {
-          if (!chainPiece) {
-            gameOver = true;
-            turnStatusEl.textContent = "You win Damas!";
-            updateScore("you");
-            monikaReact("Damas (Checkers)", "player_won", "The player beat Monika at Damas!", true);
-          }
-          return;
-        }
-        const depth = isHard() ? 4 : 2;
-        let bestVal = -Infinity, best = [];
-        for (const m of moves) {
-          const v = minimax(apply(board, m), depth, -Infinity, Infinity, false) + (isHard() ? 0 : (Math.random() - 0.5) * 40);
-          if (v > bestVal) { bestVal = v; best = [m]; }
-          else if (v === bestVal) best.push(m);
-        }
-        const chosen = best[Math.floor(Math.random() * best.length)];
-        const wasKing = board[chosen.fr][chosen.fc] === "M";
-        board = apply(board, chosen);
-        lastMove = chosen;
-        const crowned = !wasKing && board[chosen.tr][chosen.tc] === "M";
-        render();
-
-        if (chosen.isJump && !crowned && getJumpsFrom(board, chosen.tr, chosen.tc).length > 0) {
-          setTimeout(() => monikaTurn({ r: chosen.tr, c: chosen.tc }), 320);
-          return;
-        }
-
-        turn = "p";
-        moveCount++;
-        legalMovesList = getMoves(board, "p");
-        if (legalMovesList.length === 0) {
-          gameOver = true;
-          turnStatusEl.textContent = "Monika wins Damas!";
-          updateScore("monika");
-          monikaReact("Damas (Checkers)", "monika_won", "Monika won the Damas match!", true);
-          return;
-        }
-        turnStatusEl.textContent = legalMovesList[0].isJump ? "Your turn — Capture available!" : "Your turn (Pink)";
-        if (crowned) monikaReact("Damas (Checkers)", "king", "Monika just crowned a King!", true);
-        else if (chosen.isJump) monikaReact("Damas (Checkers)", "capture", "Monika jumped and captured one of the player's pieces!", true);
-        else monikaReact("Damas (Checkers)", "move", "Monika moved a piece in Damas.");
-      }
-
-      function onClick(r, c) {
-        if (gameOver || turn !== "p") return;
-        const move = selected ? legalMovesList.find((m) => m.fr === selected.r && m.fc === selected.c && m.tr === r && m.tc === c) : null;
-        if (move) {
-          const wasKing = board[move.fr][move.fc] === "P";
-          board = apply(board, move);
-          lastMove = move;
-          const crowned = !wasKing && board[move.tr][move.tc] === "P";
-          if (move.isJump && !crowned) {
-            const more = getJumpsFrom(board, move.tr, move.tc);
-            if (more.length > 0) {
-              forcedPiece = { r: move.tr, c: move.tc };
-              selected = forcedPiece;
-              legalMovesList = more;
-              turnStatusEl.textContent = "Multi-jump! Keep jumping!";
-              render();
-              return;
-            }
-          }
-          forcedPiece = null;
-          selected = null;
-          turn = "m";
-          turnStatusEl.textContent = "Monika is thinking...";
-          render();
-          setTimeout(() => monikaTurn(null), 280);
-          return;
-        }
-        if (isP(board[r][c]) && (!forcedPiece || (forcedPiece.r === r && forcedPiece.c === c))) {
-          if (legalMovesList.some((m) => m.fr === r && m.fc === c)) {
-            selected = { r, c };
-            render();
-          }
-        }
-      }
-
-      function render() {
-        const el = document.createElement("div");
-        el.className = "board-8x8";
-        const targets = selected ? legalMovesList.filter((m) => m.fr === selected.r && m.fc === selected.c) : [];
-        for (let r = 0; r < 8; r++) {
-          for (let c = 0; c < 8; c++) {
-            const sq = document.createElement("div");
-            sq.className = `sq ${(r + c) % 2 === 0 ? "light" : "dark"}`;
-            if (selected && selected.r === r && selected.c === c) sq.classList.add("selected");
-            if (lastMove && ((lastMove.fr === r && lastMove.fc === c) || (lastMove.tr === r && lastMove.tc === c))) sq.classList.add("last-move");
-            if (targets.some((m) => m.tr === r && m.tc === c)) sq.classList.add("legal");
-            const v = board[r][c];
-            if (v) {
-              const disc = document.createElement("div");
-              disc.className = `checker ${isP(v) ? "player" : "monika"}`;
-              if (v === "P" || v === "M") disc.textContent = "★";
-              sq.appendChild(disc);
-            }
-            sq.addEventListener("click", () => onClick(r, c));
-            el.appendChild(sq);
-          }
-        }
-        boardContainer.innerHTML = "";
-        boardContainer.appendChild(el);
-      }
-
-      return { init };
-    })();
-
-    /* ============================================================
-       3. CONNECT 4 (CONECTA 4)
-    ============================================================ */
-    const Connect4Game = (() => {
-      const ROWS = 6, COLS = 7;
-      let board, turn, gameOver, winCells;
-
-      function init() {
-        board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
-        turn = 1;
-        gameOver = false;
-        winCells = [];
-        moveCount = 0;
-        gameTitleEl.textContent = "🟡 Connect 4 — You (Yellow) vs Monika (Rose)";
-        gameHintEl.textContent = "Click any column to drop your disc. Connect 4 in a row horizontally, vertically, or diagonally!";
-        turnStatusEl.textContent = "Your turn (Yellow)";
-        render();
-      }
-
-      function dropRow(b, col) {
-        for (let r = ROWS - 1; r >= 0; r--) if (b[r][col] === 0) return r;
-        return -1;
-      }
-
-      function checkWin(b, p) {
-        const dirs = [[0,1],[1,0],[1,1],[1,-1]];
-        for (let r = 0; r < ROWS; r++) {
-          for (let c = 0; c < COLS; c++) {
-            if (b[r][c] !== p) continue;
-            for (const [dr, dc] of dirs) {
-              const cells = [[r, c]];
-              for (let k = 1; k < 4; k++) {
-                const nr = r + dr * k, nc = c + dc * k;
-                if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && b[nr][nc] === p) cells.push([nr, nc]);
-              }
-              if (cells.length === 4) return cells;
-            }
-          }
-        }
-        return null;
-      }
-
-      function evalC4(b) {
-        let score = 0;
-        for (let r = 0; r < ROWS; r++) if (b[r][3] === 2) score += 6;
-        const scoreWin4 = (arr) => {
-          const m = arr.filter((x) => x === 2).length;
-          const u = arr.filter((x) => x === 1).length;
-          if (m === 3 && u === 0) return 15;
-          if (m === 2 && u === 0) return 4;
-          if (u === 3 && m === 0) return -18;
-          return 0;
-        };
-        for (let r = 0; r < ROWS; r++)
-          for (let c = 0; c < COLS - 3; c++)
-            score += scoreWin4([b[r][c], b[r][c+1], b[r][c+2], b[r][c+3]]);
-        for (let c = 0; c < COLS; c++)
-          for (let r = 0; r < ROWS - 3; r++)
-            score += scoreWin4([b[r][c], b[r+1][c], b[r+2][c], b[r+3][c]]);
-        return score;
-      }
-
-      function minimax(b, depth, alpha, beta, maxing) {
-        if (checkWin(b, 2)) return 10000 + depth;
-        if (checkWin(b, 1)) return -10000 - depth;
-        const cols = [3,2,4,1,5,0,6].filter((c) => dropRow(b, c) !== -1);
-        if (cols.length === 0) return 0;
-        if (depth === 0) return evalC4(b);
-        if (maxing) {
-          let best = -Infinity;
-          for (const c of cols) {
-            const r = dropRow(b, c);
-            b[r][c] = 2;
-            best = Math.max(best, minimax(b, depth - 1, alpha, beta, false));
-            b[r][c] = 0;
-            alpha = Math.max(alpha, best);
-            if (beta <= alpha) break;
-          }
-          return best;
-        } else {
-          let best = Infinity;
-          for (const c of cols) {
-            const r = dropRow(b, c);
-            b[r][c] = 1;
-            best = Math.min(best, minimax(b, depth - 1, alpha, beta, true));
-            b[r][c] = 0;
-            beta = Math.min(beta, best);
-            if (beta <= alpha) break;
-          }
-          return best;
-        }
-      }
-
-      function monikaMove() {
-        const cols = [3,2,4,1,5,0,6].filter((c) => dropRow(board, c) !== -1);
-        if (cols.length === 0) return;
-        const depth = isHard() ? 4 : 2;
-        let bestVal = -Infinity, bestCol = cols[0];
-        for (const c of cols) {
-          const r = dropRow(board, c);
-          board[r][c] = 2;
-          const v = minimax(board, depth, -Infinity, Infinity, false) + (isHard() ? 0 : (Math.random() - 0.5) * 20);
-          board[r][c] = 0;
-          if (v > bestVal) { bestVal = v; bestCol = c; }
-        }
-        const r = dropRow(board, bestCol);
-        board[r][bestCol] = 2;
-        moveCount++;
-        const w = checkWin(board, 2);
-        if (w) {
-          winCells = w;
-          gameOver = true;
-          turnStatusEl.textContent = "Monika wins Connect 4!";
-          updateScore("monika");
-          render();
-          monikaReact("Connect 4", "monika_won", "Monika got 4 in a row and won!", true);
-          return;
-        }
-        if ([0,1,2,3,4,5,6].every((c) => dropRow(board, c) === -1)) {
-          gameOver = true;
-          turnStatusEl.textContent = "Draw!";
-          render();
-          monikaReact("Connect 4", "draw", "The Connect 4 board is full — it's a draw!", true);
-          return;
-        }
-        turn = 1;
-        turnStatusEl.textContent = "Your turn (Yellow)";
-        render();
-        monikaReact("Connect 4", "move", `Monika dropped a piece in column ${bestCol + 1}.`);
-      }
-
-      function onColClick(c) {
-        if (gameOver || turn !== 1) return;
-        const r = dropRow(board, c);
-        if (r === -1) return;
-        board[r][c] = 1;
-        const w = checkWin(board, 1);
-        if (w) {
-          winCells = w;
-          gameOver = true;
-          turnStatusEl.textContent = "You win Connect 4!";
-          updateScore("you");
-          render();
-          monikaReact("Connect 4", "player_won", "The player connected 4 and beat Monika!", true);
-          return;
-        }
-        if ([0,1,2,3,4,5,6].every((col) => dropRow(board, col) === -1)) {
-          gameOver = true;
-          turnStatusEl.textContent = "Draw!";
-          render();
-          return;
-        }
-        turn = 2;
-        turnStatusEl.textContent = "Monika is thinking...";
-        render();
-        setTimeout(monikaMove, 260);
-      }
-
-      function render() {
-        const el = document.createElement("div");
-        el.className = "c4-board";
-        for (let r = 0; r < ROWS; r++) {
-          for (let c = 0; c < COLS; c++) {
-            const cell = document.createElement("div");
-            cell.className = "c4-cell";
-            if (board[r][c] === 1) cell.classList.add("p1");
-            if (board[r][c] === 2) cell.classList.add("p2");
-            if (winCells.some(([wr, wc]) => wr === r && wc === c)) cell.classList.add("win");
-            cell.addEventListener("click", () => onColClick(c));
-            el.appendChild(cell);
-          }
-        }
-        boardContainer.innerHTML = "";
-        boardContainer.appendChild(el);
-      }
-
-      return { init };
-    })();
-
-    /* ============================================================
-       4. TIC-TAC-TOE (TA-TE-TI)
-    ============================================================ */
-    const TTTGame = (() => {
-      const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-      let board, gameOver, winLine;
-
-      function init() {
-        board = Array(9).fill("");
-        gameOver = false;
-        winLine = [];
-        moveCount = 0;
-        gameTitleEl.textContent = "❌ Tic-Tac-Toe (Ta-Te-Ti) — You (X) vs Monika (O)";
-        gameHintEl.textContent = "Classic 3x3! On Club President difficulty, Monika plays perfectly.";
-        turnStatusEl.textContent = "Your turn (X)";
-        render();
-      }
-
-      function winner(b) {
-        for (const l of LINES) {
-          if (b[l[0]] && b[l[0]] === b[l[1]] && b[l[1]] === b[l[2]]) return { w: b[l[0]], line: l };
-        }
-        if (b.every(Boolean)) return { w: "draw", line: [] };
-        return null;
-      }
-
-      function minimax(b, isMax) {
-        const res = winner(b);
-        if (res) return res.w === "O" ? 10 : res.w === "X" ? -10 : 0;
-        let best = isMax ? -Infinity : Infinity;
-        for (let i = 0; i < 9; i++) {
-          if (b[i]) continue;
-          b[i] = isMax ? "O" : "X";
-          const v = minimax(b, !isMax);
-          b[i] = "";
-          best = isMax ? Math.max(best, v) : Math.min(best, v);
-        }
-        return best;
-      }
-
-      function monikaMove() {
-        const empty = board.map((v, i) => (v ? -1 : i)).filter((i) => i !== -1);
-        if (!empty.length) return;
-        let pick;
-        if (!isHard() && Math.random() < 0.45) {
-          pick = empty[Math.floor(Math.random() * empty.length)];
-        } else {
-          let best = -Infinity;
-          for (const i of empty) {
-            board[i] = "O";
-            const v = minimax(board, false);
-            board[i] = "";
-            if (v > best) { best = v; pick = i; }
-          }
-        }
-        board[pick] = "O";
-        moveCount++;
-        const res = winner(board);
-        if (res) {
-          gameOver = true;
-          winLine = res.line;
-          if (res.w === "O") {
-            turnStatusEl.textContent = "Monika wins!";
-            updateScore("monika");
-            monikaReact("Tic-Tac-Toe", "monika_won", "Monika won Tic-Tac-Toe!", true);
-          } else {
-            turnStatusEl.textContent = "It's a draw!";
-            monikaReact("Tic-Tac-Toe", "draw", "Tic-Tac-Toe ended in a tie.", true);
-          }
-        } else {
-          turnStatusEl.textContent = "Your turn (X)";
-        }
-        render();
-      }
-
-      function onCell(i) {
-        if (gameOver || board[i]) return;
-        board[i] = "X";
-        const res = winner(board);
-        if (res) {
-          gameOver = true;
-          winLine = res.line;
-          if (res.w === "X") {
-            turnStatusEl.textContent = "You win!";
-            updateScore("you");
-            monikaReact("Tic-Tac-Toe", "player_won", "The player beat Monika at Tic-Tac-Toe!", true);
-          } else {
-            turnStatusEl.textContent = "It's a draw!";
-            monikaReact("Tic-Tac-Toe", "draw", "Tic-Tac-Toe ended in a tie.", true);
-          }
-          render();
-          return;
-        }
-        turnStatusEl.textContent = "Monika is thinking...";
-        render();
-        setTimeout(monikaMove, 220);
-      }
-
-      function render() {
-        const el = document.createElement("div");
-        el.className = "ttt-board";
-        board.forEach((v, i) => {
-          const cell = document.createElement("div");
-          cell.className = "ttt-cell" + (winLine.includes(i) ? " win" : "");
-          cell.textContent = v;
-          cell.addEventListener("click", () => onCell(i));
-          el.appendChild(cell);
-        });
-        boardContainer.innerHTML = "";
-        boardContainer.appendChild(el);
-      }
-
-      return { init };
-    })();
-
-    const GAMES = { chess: ChessGame, checkers: CheckersGame, connect4: Connect4Game, ttt: TTTGame };
-
-    function startGame(name) {
-      currentGame = name;
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.game === name));
-      GAMES[name].init();
+    function senses(event) {
+      fetch("/api/senses/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event }) }).catch(() => {});
     }
 
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => startGame(btn.dataset.game));
+    /* ── Screen ── */
+    function statusText() {
+      const r = M.result;
+      if (r) {
+        if (r.winner === 1) return `You win — ${r.reason}`;
+        if (r.winner === -1) return `Monika wins — ${r.reason}`;
+        return `Draw — ${r.reason}`;
+      }
+      if (M.busy) return "Monika is thinking";
+      if (M.path.length) return "Keep jumping!";
+      if (M.game === "chess" && E.chess.status(M.state).check) return "Check! Your turn";
+      if (M.game === "checkers" && M.legal[0]?.captures.length) return "Your turn — you must jump";
+      return "Your turn";
+    }
+
+    function render() {
+      const focused = host.contains(document.activeElement) ? document.activeElement.dataset.i : null;
+      host.textContent = "";
+      GAMES[M.game].render();
+      M.fresh = false;
+      if (focused != null) host.querySelector(`[data-i="${focused}"]`)?.focus({ preventScroll: true });
+
+      $("gameTitle").textContent = GAMES[M.game].title;
+      $("gameHint").textContent = GAMES[M.game].hint;
+      $("turnStatus").textContent = statusText();
+      $("turnStatus").classList.toggle("thinking", M.busy);
+      $("trayYou").textContent = M.taken.you;
+      $("trayHer").textContent = M.taken.her;
+      $("undoBtn").disabled = Boolean(M.result) || (!M.history.length && !M.path.length);
+      const record = stats[M.game] || { you: 0, draw: 0, her: 0 };
+      $("scoreYou").textContent = record.you;
+      $("scoreDraw").textContent = record.draw;
+      $("scoreMonika").textContent = record.her;
+      const list = $("moveList");
+      list.textContent = "";
+      for (let i = 0; i < M.log.length; i += 2) {
+        el("span", "", list, `${i / 2 + 1}.`);
+        el("span", "", list, M.log[i]);
+        el("span", "", list, M.log[i + 1] || "");
+      }
+      list.scrollTop = list.scrollHeight;
+    }
+
+    const humanCanMove = () => M && !M.busy && !M.result && M.state.turn === 1;
+
+    host.addEventListener("click", (ev) => {
+      const cell = ev.target.closest("[data-i]");
+      if (cell && humanCanMove()) GAMES[M.game].click(Number(cell.dataset.i));
     });
-    document.getElementById("newGameBtn").addEventListener("click", () => startGame(currentGame));
 
-    startGame("chess");
+    // Connect 4: show where the disc would land
+    function ghost(ev) {
+      if (M?.game !== "connect4") return;
+      host.querySelectorAll(".ghost").forEach((h) => h.classList.remove("ghost"));
+      const cell = ev.target.closest("[data-i]");
+      if (!cell || !humanCanMove()) return;
+      const spot = E.connect4.landing(M.state.board, Number(cell.dataset.i) % 7);
+      if (spot >= 0) host.querySelector(`[data-i="${spot}"]`).classList.add("ghost");
+    }
+    host.addEventListener("pointerover", ghost);
+    host.addEventListener("focusin", ghost);
+
+    host.addEventListener("keydown", (ev) => {
+      const width = { chess: 8, checkers: 8, connect4: 7, ttt: 3 }[M.game];
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -width, ArrowDown: width }[ev.key];
+      if (!step || ev.target.dataset.i === undefined) return;
+      ev.preventDefault();
+      host.querySelector(`[data-i="${Number(ev.target.dataset.i) + step}"]`)?.focus();
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (M.game === "connect4" && ev.key >= "1" && ev.key <= "7" && !ev.ctrlKey && !ev.altKey && ev.target.tagName !== "SELECT" && humanCanMove()) {
+        GAMES.connect4.click(Number(ev.key) - 1);
+      }
+    });
+
+    document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => newMatch(b.dataset.game)));
+    $("newGameBtn").addEventListener("click", () => newMatch(M.game));
+    $("undoBtn").addEventListener("click", undo);
+
+    const soundLabel = () => { $("soundBtn").textContent = prefs.sound ? "🔊 Sound on" : "🔇 Sound off"; };
+    $("soundBtn").addEventListener("click", () => {
+      prefs.sound = !prefs.sound;
+      save("monikaGamePrefs", prefs);
+      soundLabel();
+    });
+    for (const [id, key, prop] of [["difficultySelect", "level", "value"], ["langSelect", "lang", "value"], ["banterToggle", "banter", "checked"], ["voiceToggle", "voice", "checked"]]) {
+      $(id)[prop] = prefs[key];
+      $(id).addEventListener("change", () => {
+        prefs[key] = $(id)[prop];
+        save("monikaGamePrefs", prefs);
+      });
+    }
+
+    soundLabel();
+    startWorker();
+    newMatch(GAMES[prefs.game] ? prefs.game : "chess");
   </script>
 </body>
 </html>

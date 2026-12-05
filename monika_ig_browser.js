@@ -381,6 +381,17 @@ async function collectReels(count = 3) {
   });
 }
 
+// Hold the same lock without opening a page (used while her browser switches between hidden and visible).
+async function withLock(fn) {
+  if (busy) throw new Error("El navegador de Monika está ocupado.");
+  busy = true;
+  try {
+    return await fn();
+  } finally {
+    busy = false;
+  }
+}
+
 // Run fn with Monika's Instagram tab, holding the busy lock so DM polling never collides with it.
 async function withIgPage(fn) {
   if (busy) throw new Error("El navegador de Monika está ocupado.");
@@ -539,6 +550,7 @@ module.exports = {
   browseReels,
   collectReels,
   withIgPage,
+  withLock,
   setLastActivity,
   setAllowedDmTarget,
   checkOnce,
