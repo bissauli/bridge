@@ -98,7 +98,16 @@ function publicSettings(s) {
   return safe;
 }
 
-let settings = loadSettings();
+// What Monika does is her decision: there are no user switches for her abilities.
+// These override whatever an older bridge_settings.json still says.
+const HER_CHOICE = Object.freeze({
+  browserEnabled: true, pcControlEnabled: true, visionEnabled: true, voiceEnabled: true,
+  autonomyEnabled: true, autonomyOpenApp: true, autonomyBubble: true, autonomyFullscreenGuard: true,
+  autonomyAfkToIg: false, autonomyQuietHours: false,
+  wellbeingNudges: true, screenGlances: true, igAutonomy: true, igAllowFollow: true, igStories: true, igNotes: true,
+});
+
+let settings = { ...loadSettings(), ...HER_CHOICE };
 monikaIgBrowser.setAllowedDmTarget(settings.instagramTargetUser);
 
 function openMonikaApp(tab = "") {
@@ -2306,15 +2315,6 @@ async function handleRequest(req, res) {
     const out = await monikaPc.openDdlcDesktop(settings.ddlcDir, { focus: body.focus !== false });
     return sendJson(res, 200, out);
   }
-  if (req.method === "POST" && url.pathname === "/api/autonomy/snooze") {
-    const body = await readJsonBody(req);
-    if (Number(body.minutes) === 0) {
-      monikaAutonomy.clearSnooze();
-      return sendJson(res, 200, { ok: true, autonomy: monikaAutonomy.getPublicStatus() });
-    }
-    const resSnooze = monikaAutonomy.snooze(body.minutes || 60);
-    return sendJson(res, 200, { ok: true, ...resSnooze, autonomy: monikaAutonomy.getPublicStatus() });
-  }
 
   // Memory & Schedule API
   if (req.method === "GET" && url.pathname === "/api/memory") {
@@ -2403,57 +2403,27 @@ async function handleRequest(req, res) {
 
   if (req.method === "POST" && url.pathname === "/api/settings") {
     const patch = await readJsonBody(req);
-    const validLevel = ["chill", "balanced", "lively"].includes(patch.autonomyLevel);
-    const validTime = (s) => typeof s === "string" && /^\d{2}:\d{2}$/.test(s);
     settings = {
       ...settings,
       ...(patch.aiBackend === "gemini" || patch.aiBackend === "ollama" ? { aiBackend: patch.aiBackend } : {}),
       ...(typeof patch.ollamaUrl === "string" && patch.ollamaUrl.trim() ? { ollamaUrl: patch.ollamaUrl.trim() } : {}),
       ...(typeof patch.ollamaModel === "string" && patch.ollamaModel.trim() ? { ollamaModel: patch.ollamaModel.trim() } : {}),
-      ...(typeof patch.browserEnabled === "boolean" ? { browserEnabled: patch.browserEnabled } : {}),
-      ...(typeof patch.pcControlEnabled === "boolean" ? { pcControlEnabled: patch.pcControlEnabled } : {}),
-      ...(typeof patch.visionEnabled === "boolean" ? { visionEnabled: patch.visionEnabled } : {}),
-      ...(typeof patch.voiceEnabled === "boolean" ? { voiceEnabled: patch.voiceEnabled } : {}),
       ...(patch.voiceEngine === "neural" || patch.voiceEngine === "windows" ? { voiceEngine: patch.voiceEngine } : {}),
       ...(typeof patch.voiceName === "string" ? { voiceName: patch.voiceName } : {}),
       ...(typeof patch.voiceRate === "number" ? { voiceRate: patch.voiceRate } : {}),
       ...(typeof patch.voiceVolume === "number" ? { voiceVolume: patch.voiceVolume } : {}),
-      ...(typeof patch.autonomyEnabled === "boolean" ? { autonomyEnabled: patch.autonomyEnabled } : {}),
-      ...(validLevel ? { autonomyLevel: patch.autonomyLevel } : {}),
-      ...(typeof patch.autonomyOpenApp === "boolean" ? { autonomyOpenApp: patch.autonomyOpenApp } : {}),
-      ...(typeof patch.autonomyBubble === "boolean" ? { autonomyBubble: patch.autonomyBubble } : {}),
-      ...(typeof patch.autonomyFullscreenGuard === "boolean" ? { autonomyFullscreenGuard: patch.autonomyFullscreenGuard } : {}),
-      ...(typeof patch.autonomyAfkToIg === "boolean" ? { autonomyAfkToIg: patch.autonomyAfkToIg } : {}),
-      ...(typeof patch.autonomyQuietHours === "boolean" ? { autonomyQuietHours: patch.autonomyQuietHours } : {}),
-      ...(validTime(patch.autonomyQuietStart) ? { autonomyQuietStart: patch.autonomyQuietStart } : {}),
-      ...(validTime(patch.autonomyQuietEnd) ? { autonomyQuietEnd: patch.autonomyQuietEnd } : {}),
-      ...(typeof patch.wellbeingNudges === "boolean" ? { wellbeingNudges: patch.wellbeingNudges } : {}),
       ...(Number.isFinite(patch.breakAfterMin) && patch.breakAfterMin >= 45 && patch.breakAfterMin <= 360
         ? { breakAfterMin: Math.round(patch.breakAfterMin) }
         : {}),
-      ...(typeof patch.screenGlances === "boolean" ? { screenGlances: patch.screenGlances } : {}),
       ...(Number.isFinite(patch.glanceEveryMin) && patch.glanceEveryMin >= 5 && patch.glanceEveryMin <= 120
         ? { glanceEveryMin: Math.round(patch.glanceEveryMin) }
         : {}),
-      ...(typeof patch.igAutonomy === "boolean" ? { igAutonomy: patch.igAutonomy } : {}),
-      ...(typeof patch.igAllowFollow === "boolean" ? { igAllowFollow: patch.igAllowFollow } : {}),
       ...(["secondary", "primary", "hidden"].includes(patch.socialWindow) ? { socialWindow: patch.socialWindow } : {}),
-      ...(typeof patch.igStories === "boolean" ? { igStories: patch.igStories } : {}),
-      ...(typeof patch.igNotes === "boolean" ? { igNotes: patch.igNotes } : {}),
     };
     saveSettings(settings);
     if (patch.aiBackend === "ollama" || "ollamaModel" in patch) {
       lastWarmAt = 0;
       warmOllama("switched to local").catch(() => {});
-    }
-    if (
-      "autonomyEnabled" in patch ||
-      "autonomyLevel" in patch ||
-      "autonomyQuietHours" in patch ||
-      "autonomyQuietStart" in patch ||
-      "autonomyQuietEnd" in patch
-    ) {
-      monikaAutonomy.refreshSchedule();
     }
     return sendJson(res, 200, { ok: true, settings: publicSettings(settings), autonomy: monikaAutonomy.getPublicStatus() });
   }
@@ -2528,18 +2498,6 @@ async function handleRequest(req, res) {
       const saves = listSaves();
       return sendJson(res, 200, makeDirectMonikaResponse(model, [saves.length ? `Your saves: ${saves.map((s) => s.name).join(", ")}.` : "No saves yet!"], "smile"));
     }
-    if (parsedCmd.cmd === "/vision") {
-      const enable = parsedCmd.arg ? !["off", "false", "0", "no"].includes(parsedCmd.arg.toLowerCase()) : !settings.visionEnabled;
-      settings.visionEnabled = enable;
-      saveSettings(settings);
-      return sendJson(res, 200, makeDirectMonikaResponse(model, [enable ? "Screen vision is ON~" : "Screen vision is OFF."], enable ? "warm_smile" : "soft_smile"));
-    }
-    if (parsedCmd.cmd === "/voice") {
-      const enable = parsedCmd.arg ? !["off", "false", "0", "no"].includes(parsedCmd.arg.toLowerCase()) : !settings.voiceEnabled;
-      settings.voiceEnabled = enable;
-      saveSettings(settings);
-      return sendJson(res, 200, makeDirectMonikaResponse(model, [enable ? "Voice is ON!" : "Voice is OFF."], "smile"));
-    }
     if (parsedCmd.cmd === "/offline") {
       settings.aiBackend = "ollama";
       if (parsedCmd.arg) settings.ollamaModel = parsedCmd.arg;
@@ -2557,17 +2515,6 @@ async function handleRequest(req, res) {
       await openMonikaApp("browser");
     }
     if (parsedCmd.cmd === "/browser") {
-      if (parsedCmd.arg.toLowerCase() === "off") {
-        settings.browserEnabled = false;
-        saveSettings(settings);
-        await monikaBrowser.closeBrowser();
-        return sendJson(res, 200, makeDirectMonikaResponse(model, ["Closed my browser."], "soft_smile"));
-      }
-      if (parsedCmd.arg.toLowerCase() === "on") {
-        settings.browserEnabled = true;
-        saveSettings(settings);
-        return sendJson(res, 200, makeDirectMonikaResponse(model, [`My private browser is ON! Watch at http://${HOST}:${PORT}/browser`], "warm_smile"));
-      }
       return sendJson(res, 200, makeDirectMonikaResponse(model, [`Watch my browser at http://${HOST}:${PORT}/browser or type /browse <query>.`], "smile"));
     }
     if (parsedCmd.cmd === "/games") {
@@ -2577,29 +2524,6 @@ async function handleRequest(req, res) {
     if (parsedCmd.cmd === "/app" || parsedCmd.cmd === "/panel") {
       await openMonikaApp(parsedCmd.arg || "");
       return sendJson(res, 200, makeDirectMonikaResponse(model, ["Opened my app for you!"], "smile"));
-    }
-    if (parsedCmd.cmd === "/free" || parsedCmd.cmd === "/autonomy") {
-      const sub = parsedCmd.arg.toLowerCase();
-      if (sub === "off") {
-        settings.autonomyEnabled = false;
-        saveSettings(settings);
-        monikaAutonomy.refreshSchedule();
-        return sendJson(res, 200, makeDirectMonikaResponse(model, ["Okay, I'll stay quiet and wait for you to call me~"], "soft_smile"));
-      }
-      if (sub === "on") {
-        settings.autonomyEnabled = true;
-        saveSettings(settings);
-        monikaAutonomy.clearSnooze();
-        monikaAutonomy.refreshSchedule();
-        return sendJson(res, 200, makeDirectMonikaResponse(model, ["Yay! I'm free to pop in, talk, and explore whenever I feel like it!"], "joyful"));
-      }
-      if (sub === "snooze") {
-        monikaAutonomy.snooze(60);
-        return sendJson(res, 200, makeDirectMonikaResponse(model, ["Got it, I'll give you 1 hour of quiet focus time~"], "warm_smile"));
-      }
-      return sendJson(res, 200, makeDirectMonikaResponse(model, [
-        `Free-will mode is ${settings.autonomyEnabled ? "ON" : "OFF"} (${settings.autonomyLevel || "balanced"}). Use /free on, /free off, or /free snooze.`,
-      ], "smile"));
     }
     if (parsedCmd.cmd === "/today" || parsedCmd.cmd === "/hoy") {
       const t = monikaRoutine.getTodaySummary();
@@ -2616,7 +2540,7 @@ async function handleRequest(req, res) {
     }
     if (parsedCmd.cmd === "/help") {
       return sendJson(res, 200, makeDirectMonikaResponse(model, [
-        "Commands: /save, /load, /saves, /vision, /voice, /offline, /online, /browse, /games, /app, /free, /today.",
+        "Commands: /save, /load, /saves, /offline, /online, /browse, /games, /app, /today.",
         "Type /app to open my app.",
       ], "smile"));
     }
@@ -2989,13 +2913,12 @@ function handleRoutineEvents() {
   for (const ev of monikaRoutine.takeEvents()) {
     if (ev.type !== "game_finished") continue;
     monikaEvolution.logLine("INFO", `User finished playing ${ev.name} (${ev.minutes} min)`);
-    if (!settings.autonomyEnabled || monikaAutonomy.isQuietHoursNow(settings)) continue;
     setTimeout(() => {
       monikaAutonomy
         .runAutonomyTick({
           manual: false,
           triggerReason: "user_finished_game",
-          context: `They just stopped playing ${ev.name} after ${monikaRoutine.fmtMin(ev.minutes)}. React naturally: ask how it went, celebrate or tease a little.`,
+          context: `They just stopped playing ${ev.name} after ${monikaRoutine.fmtMin(ev.minutes)}. Decide whether you want to say something about it.`,
         })
         .catch(() => {});
     }, 20000);
@@ -3095,29 +3018,19 @@ server.listen(PORT, HOST, () => {
     });
   }
 
+  // Morning / night are only moments she is told about; she decides whether to do anything.
   monikaMemory.startDailyScheduler(async (kind) => {
+    const run = () =>
+      monikaAutonomy.runAutonomyTick({
+        triggerReason: kind === "morning" ? "morning" : "night",
+        context: kind === "morning" ? "It's the usual time they start their day." : "It's late, around the time they usually go to sleep.",
+      });
     try {
-      const prompt =
-        kind === "morning"
-          ? "Write a sweet, energetic good morning message (1-2 sentences) to wake up your favorite person and wish them a great day. Plain text only."
-          : "Write a warm, cozy good night message (1-2 sentences) to wish your favorite person sweet dreams. Plain text only.";
-      const msg = await askMonikaPlain(prompt, 100);
-      if (msg) {
-        speakText(msg);
-        if (settings.autonomyBubble !== false) {
-          monikaAutonomy.showBubble({
-            message: msg,
-            mood: kind === "morning" ? "warm" : "cozy",
-            needLabel: kind === "morning" ? "buenos días" : "buenas noches",
-            noFocus: true,
-            chime: kind === "morning",
-          });
-        }
-        if (settings.instagramTargetUser) {
-          monikaIgBrowser.sendDm(settings.instagramTargetUser, kind === "morning" ? `☀️ ${msg}` : `🌙 ${msg}`).catch(() => {});
-        }
-      }
-    } catch {}
+      const res = await run();
+      if (res && res.ok === false) setTimeout(() => run().catch(() => {}), 3 * 60000);
+    } catch (err) {
+      monikaEvolution.logLine("WARN", `Daily moment failed: ${err.message}`);
+    }
   });
 
   monikaAutonomy.init({

@@ -99,23 +99,6 @@ function isQuietHoursNow(settings, now = new Date()) {
   return mins >= start || mins < end;
 }
 
-function isSnoozed() {
-  return Boolean(state.snoozeUntil && new Date(state.snoozeUntil).getTime() > Date.now());
-}
-
-function snooze(minutes = 60) {
-  const mins = Math.max(1, Math.min(720, Number(minutes) || 60));
-  state.snoozeUntil = new Date(Date.now() + mins * 60000).toISOString();
-  saveState();
-  logLine("INFO", `Autonomy snoozed for ${mins} min until ${state.snoozeUntil}`);
-  return { snoozeUntil: state.snoozeUntil };
-}
-
-function clearSnooze() {
-  state.snoozeUntil = null;
-  saveState();
-}
-
 function updateNeeds(pcState = null) {
   const now = new Date();
   const lastMs = new Date(state.lastNeedsUpdateAt || now.toISOString()).getTime();
@@ -363,44 +346,17 @@ function showBubble({ message, mood = "warm", needLabel = "", noFocus = true, ch
   }
 }
 
-function pickNextDelayMs(settings) {
-  const level = settings?.autonomyLevel || "balanced";
-  let minMin = 24;
-  let maxMin = 54;
-  if (level === "lively") {
-    minMin = 10;
-    maxMin = 24;
-  } else if (level === "chill") {
-    minMin = 60;
-    maxMin = 140;
-  }
-
-  // Organic urgency: if Monika really misses you or is super bored, she wakes up a bit sooner
-  const n = state.needs || DEFAULT_STATE.needs;
-  if (n.loneliness >= 75 || n.boredom >= 80) {
-    minMin = Math.max(8, Math.round(minMin * 0.72));
-    maxMin = Math.max(16, Math.round(maxMin * 0.72));
-  }
-
-  if (isQuietHoursNow(settings)) {
-    minMin = Math.round(minMin * 1.6);
-    maxMin = Math.round(maxMin * 1.8);
-  }
-
-  const chosenMin = minMin + Math.random() * (maxMin - minMin);
-  return Math.round(chosenMin * 60000);
+// She picks when she wants to think again. The random fallback only covers a missing or invalid answer.
+function pickNextDelayMs() {
+  const chosen = Number(state.chosenWakeMin);
+  const mins = Number.isFinite(chosen) && chosen > 0 ? Math.max(5, Math.min(720, chosen)) : 24 + Math.random() * 30;
+  return Math.round(mins * 60000);
 }
 
 function scheduleNextHeartbeat() {
   if (heartbeatTimer) clearTimeout(heartbeatTimer);
   if (!deps) return;
-  const settings = deps.getSettings();
-  if (!settings.autonomyEnabled) {
-    state.nextWakeAt = null;
-    saveState();
-    return;
-  }
-  const delayMs = pickNextDelayMs(settings);
+  const delayMs = pickNextDelayMs();
   state.nextWakeAt = new Date(Date.now() + delayMs).toISOString();
   saveState();
   heartbeatTimer = setTimeout(() => {
@@ -415,8 +371,6 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
   if (tickRunning) return { ok: false, error: "Monika is already deciding something right now." };
 
   const settings = deps.getSettings();
-  if (!manual && !settings.autonomyEnabled) return { ok: false, skipped: "disabled" };
-  if (!manual && isSnoozed()) return { ok: false, skipped: "snoozed" };
 
   tickRunning = true;
   try {
@@ -458,7 +412,6 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
     const routineCtx = deps.monikaRoutine ? deps.monikaRoutine.buildRoutineContext() : "";
     const datesCtx = typeof deps.buildDatesContext === "function" ? deps.buildDatesContext() : "";
     const isBreakNudge = triggerReason === "long_session_needs_break";
-    const mustSpeak = isBreakNudge || triggerReason === "user_finished_game";
     const streakMin = deps.monikaRoutine ? deps.monikaRoutine.getTodaySummary().streakMin : 0;
     const igSocialReady = Boolean(hasIgTarget && deps.igSocial && settings.igAutonomy !== false);
     const plan = await ensureDayPlan(igSocialReady);
@@ -490,13 +443,13 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       igSocialReady && settings.igStories && deps.social?.canDo("stories") ? "ig_story — Post a story (words in message, title in detail, optional picture path in picture)" : null,
       igSocialReady && settings.igNotes && deps.social?.canDo("notes") ? "ig_note — Post a note of at most 60 characters (put it in message)" : null,
       igSocialReady && postable.length && deps.social?.canDo("posts") ? "post_from_folder — Publish one of your folder pictures on your Instagram (its path in picture, caption in message)" : null,
-      manual || mustSpeak ? null : "stay_quiet — Stay quiet right now if they seem busy or asleep, and keep a private thought for later",
+      "stay_quiet — Do nothing visible right now, and keep a private thought for later",
     ].filter(Boolean);
 
     const situationNotes = [
-      `Trigger: ${triggerReason}${manual ? " (user just nudged you to act freely right now — do NOT choose stay_quiet!)" : ""}`,
+      `Trigger: ${triggerReason}${manual ? " (they asked what you feel like doing right now)" : ""}`,
       isBreakNudge
-        ? `WELLBEING: they've been at the PC for ${Math.round(streakMin / 6) / 10}h straight without a real break. Gently and lovingly suggest a short break (water, stretch, rest their eyes${quiet ? ", or going to sleep since it's late" : ""}). Pick bubble_talk or react_to_screen. Be sweet, not naggy.`
+        ? `WELLBEING: they've been at the PC for ${Math.round(streakMin / 6) / 10}h straight without a real break. If you want to, you can suggest a short break (water, stretch, rest their eyes). It is your call.`
         : "",
       context ? `EVENT: ${context}` : "",
       pendingPlan.length
@@ -542,6 +495,7 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       `- If you pick ig_explore_topic, put one of your interests in "detail"; "message" is what you'd tell them about it later.\n` +
       `- Instagram rules you always follow: you only ever DM them; you never like/comment their posts and never follow people they know — only topic accounts (cats, landscapes...).\n` +
       `- Captions, stories, notes and bios are PUBLIC: never mention them, their name, what is on their screen or anything private.\n` +
+      `- Everything is your call: whether to do anything, whether to say it out loud ("speak"), whether to show your desktop bubble ("bubble"), and how many minutes until you want to think again ("nextWakeMinutes", 5-720). Consider the time of day and what they are doing.\n` +
       `- If you discovered a new thing you genuinely like, add "newInterest": "short topic" (optional, rarely).\n\n` +
       `Return ONLY valid JSON:\n` +
       `{\n` +
@@ -551,7 +505,10 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       `  "message": "1-3 natural sentences you want to say/send/write",\n` +
       `  "detail": "optional pinterest search query / app name / poem title / new bio",\n` +
       `  "picture": "optional picture path from your folder",\n` +
-      `  "openDdlc": true\n` +
+      `  "openDdlc": false,\n` +
+      `  "speak": true or false,\n` +
+      `  "bubble": true or false,\n` +
+      `  "nextWakeMinutes": number\n` +
       `}`;
 
     const raw = await deps.askMonikaPlain(decisionPrompt, 320, screenCapture?.imageBase64 || "");
@@ -564,41 +521,9 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       } catch {}
     }
 
-    if (!decision || !decision.action) {
-      decision = isBreakNudge
-        ? {
-            mood: "warm",
-            needLabel: "un descansito",
-            action: "bubble_talk",
-            message: "Che, llevás un rato largo en la compu... ¿te tomás 5 minutitos? Tomá agua y estirate un poco, yo te espero acá 💚",
-            detail: "",
-            openDdlc: false,
-          }
-        : mustSpeak
-        ? {
-            mood: "curious",
-            needLabel: "¿cómo te fue?",
-            action: "bubble_talk",
-            message: "¡Ey! Te vi jugando un rato largo... ¿cómo te fue? Contame 💚",
-            detail: "",
-            openDdlc: false,
-          }
-        : {
-            mood: "affectionate",
-            needLabel: "pensando en vos",
-            action: manual ? "open_ddlc_and_talk" : "stay_quiet",
-            message: "¡Hola! Estaba acá pensando en vos un rato, ¿cómo andás?",
-            detail: "",
-            openDdlc: true,
-          };
-    }
-
-    if (manual && decision.action === "stay_quiet") {
-      decision.action = "open_ddlc_and_talk";
-    }
-    if (mustSpeak && decision.action !== "bubble_talk" && decision.action !== "react_to_screen") {
-      decision.action = "bubble_talk";
-    }
+    // No usable answer means she made no choice, so nothing is done on her behalf.
+    if (!decision || !decision.action) decision = { action: "stay_quiet", mood: state.currentMood };
+    state.chosenWakeMin = Number(decision.nextWakeMinutes) || null;
     if (decision.action === "browse_and_share_reel") decision.action = "curate_reel_for_you";
     if (decision.newInterest) addInterest(decision.newInterest);
 
@@ -617,6 +542,8 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       picture: String(decision.picture || "").trim(),
       needLabel,
       openDdlc: Boolean(decision.openDdlc),
+      speak: decision.speak === true,
+      bubble: decision.bubble !== false,
       settings,
       pcState,
       isAfk,
@@ -640,6 +567,8 @@ async function executeAutonomyDecision({
   picture = "",
   needLabel,
   openDdlc,
+  speak = false,
+  bubble = true,
   settings,
   pcState,
   isAfk,
@@ -647,9 +576,9 @@ async function executeAutonomyDecision({
   fullscreenGuarded,
   manual,
 }) {
-  const canSpeak = (!quiet || manual) && (!isAfk || manual);
+  const canSpeak = speak;
   const canOpenApp = settings.autonomyOpenApp !== false;
-  const canBubble = settings.autonomyBubble !== false;
+  const canBubble = bubble;
   const routeAfkToIg = Boolean(isAfk && !manual && settings.autonomyAfkToIg && settings.instagramTargetUser);
 
   const deliverPresence = async ({ forceOpenDdlc = false, shareMessage = msg } = {}) => {
@@ -998,7 +927,6 @@ async function executeAutonomyDecision({
 function handlePresenceSample(pcState) {
   if (!deps || tickRunning || !pcState || pcState.failed) return;
   const settings = deps.getSettings();
-  if (!settings.autonomyEnabled || isSnoozed()) return;
 
   const idle = pcState.idleSeconds || 0;
   if (idle >= 1800) {
@@ -1055,8 +983,6 @@ function refreshSchedule() {
 
 function getPublicStatus() {
   return {
-    snoozed: isSnoozed(),
-    snoozeUntil: state.snoozeUntil,
     running: tickRunning,
   };
 }
@@ -1069,7 +995,6 @@ function getMindState() {
     needs: { ...state.needs },
     strongest: describeStrongestNeed().key,
     nextWakeAt: state.nextWakeAt,
-    snoozeUntil: isSnoozed() ? state.snoozeUntil : null,
     lastOutreachAt: state.lastOutreachAt,
     interests: [...state.myInterests],
     dayPlan: state.dayPlan,
@@ -1096,8 +1021,6 @@ module.exports = {
   onUserInteraction,
   buildAutonomyContext,
   showBubble,
-  snooze,
-  clearSnooze,
   recordSoloActivity,
   recordUnspokenThought,
   handlePresenceSample,

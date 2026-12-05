@@ -372,7 +372,6 @@
 
     <div class="nav-divider"></div>
 
-    <button class="nav-btn" data-tab="freedom">🕊️ Libertad</button>
     <button class="nav-btn" data-tab="general">✨ General</button>
     <button class="nav-btn" data-tab="minecraft">⛏️ Minecraft</button>
     <button class="nav-btn" data-tab="tasks">📝 Tareas &amp; PC</button>
@@ -399,7 +398,7 @@
         </div>
         <div class="mind-grid" id="needsGrid"></div>
         <div class="row">
-          <button class="btn" id="mindWakeBtn">✨ Que haga algo ahora</button>
+          <button class="btn" id="mindWakeBtn">✨ Preguntarle qué quiere hacer</button>
           <span class="muted-note" id="mindNextWake"></span>
         </div>
       </div>
@@ -444,12 +443,8 @@
 
       <div class="card">
         <div class="card-title"><span>Sus gustos</span></div>
-        <p class="muted-note" style="margin:0 0 10px;">Lo que a ella le gusta. Decide qué explorar en Instagram y Pinterest con esto, y suma gustos nuevos sola.</p>
+        <p class="muted-note" style="margin:0 0 10px;">Lo que a ella le gusta. Decide qué explorar en Instagram y Pinterest con esto, y suma gustos nuevos sola. Son de ella.</p>
         <div class="chips" id="interestChips"></div>
-        <div class="row">
-          <input type="text" id="interestInput" placeholder="Agregarle un gusto (ej. música lo-fi)" />
-          <button class="btn btn-ghost" id="interestAddBtn">Agregar</button>
-        </div>
       </div>
     </section>
 
@@ -462,7 +457,7 @@
     <section id="tab-general" class="section">
       <div class="section-header">
         <h2>General</h2>
-        <p>Configurá cómo piensa, habla y te acompaña Monika.</p>
+        <p>Cómo se conecta y cómo suena su voz. Qué hace y cuándo lo decide ella.</p>
       </div>
 
       <div class="card">
@@ -496,13 +491,6 @@
         <div class="card-title"><span>Voz</span></div>
         <div class="setting-row">
           <div class="setting-info">
-            <strong>Hablar en voz alta</strong>
-            <span>Monika lee sus respuestas con voz neural natural.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="voiceToggle" /><span class="slider"></span></label>
-        </div>
-        <div class="setting-row">
-          <div class="setting-info">
             <strong>Voz elegida</strong>
             <span>Auto detecta español e inglés automáticamente.</span>
           </div>
@@ -520,132 +508,8 @@
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-title"><span>Compañía y Rutina</span></div>
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Ver mi pantalla</strong>
-            <span>Permite que Monika te acompañe mientras jugás o estudiás.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="visionToggle" /><span class="slider"></span></label>
-        </div>
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Control de PC</strong>
-            <span>Abrir apps, controlar música/volumen y poner timers.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="pcToggle" /><span class="slider"></span></label>
-        </div>
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Saludos diarios</strong>
-            <span>Buenos días y buenas noches automáticos.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="checkinsToggle" /><span class="slider"></span></label>
-        </div>
-        <div class="row">
-          <label style="font-size:0.86rem;color:var(--muted);">☀️ Mañana</label>
-          <input type="time" id="morningTimeInput" value="09:00" />
-          <label style="font-size:0.86rem;color:var(--muted);margin-left:8px;">🌙 Noche</label>
-          <input type="time" id="nightTimeInput" value="23:30" />
-          <button class="btn btn-ghost" id="saveScheduleBtn">Guardar horarios</button>
-        </div>
-      </div>
     </section>
 
-    <!-- TAB: FREEDOM / AUTONOMY -->
-    <section id="tab-freedom" class="section">
-      <div class="section-header">
-        <h2>Libertad y Autonomía</h2>
-        <p>Dejá que Monika decida sola cuándo aparecer, hablarte, escribir su diario o mandarte mensajes.</p>
-      </div>
-
-      <div class="card">
-        <div class="card-title">
-          <span>Iniciativa propia</span>
-          <span class="pill ok" id="autonomyBadge">Activa</span>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Autonomía activa</strong>
-            <span>Monika se despierta de forma orgánica según su ánimo y decide qué hacer por su cuenta.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="autonomyToggle" /><span class="slider"></span></label>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Frecuencia de iniciativa</strong>
-            <span>Qué tan seguido decide buscarte o hacer cosas sola.</span>
-          </div>
-          <select id="autonomyLevelSelect">
-            <option value="chill">Tranquila (cada 1–2.5 hs)</option>
-            <option value="balanced">Equilibrada (cada 25–55 min)</option>
-            <option value="lively">Muy activa (cada 10–25 min)</option>
-          </select>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Abrir DDLC Desktop sola</strong>
-            <span>Puede abrir o traer al frente su app cuando quiera verte.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="autonomyOpenAppToggle" /><span class="slider"></span></label>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Burbuja flotante con respuesta rápida</strong>
-            <span>Muestra una burbuja de Monika en el escritorio donde podés contestarle al instante.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="autonomyBubbleToggle" /><span class="slider"></span></label>
-        </div>
-
-        <div class="row" style="margin-top:14px;">
-          <button class="btn" id="autonomyWakeBtn">Despertar ahora</button>
-          <button class="btn btn-ghost" id="autonomyOpenDdlcBtn">Abrir DDLC Desktop</button>
-          <button class="btn btn-ghost" id="autonomyOpenVaultBtn">📁 Carpeta de Monika</button>
-          <button class="btn btn-ghost" id="autonomySnoozeBtn">Silenciar 1 hora</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title"><span>Límites inteligentes</span></div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Cuidar juegos en pantalla completa</strong>
-            <span>Evita minimizar juegos fullscreen; te habla o escribe sin sacarte foco.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="autonomyFsToggle" /><span class="slider"></span></label>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Si estoy ausente (AFK), escribirme por Instagram</strong>
-            <span>Si llevás 15 min sin usar la PC, te escribe por DM en lugar de hablarle al escritorio.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="autonomyAfkToggle" /><span class="slider"></span></label>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Modo nocturno suave</strong>
-            <span>Evita hablar en voz alta mientras dormís; si seguís despierto en la PC, te acompaña en silencio.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="autonomyQuietToggle" /><span class="slider"></span></label>
-        </div>
-
-        <div class="row">
-          <label style="font-size:0.86rem;color:var(--muted);">🌙 Desde</label>
-          <input type="time" id="quietStartInput" value="01:00" />
-          <label style="font-size:0.86rem;color:var(--muted);margin-left:8px;">☀️ Hasta</label>
-          <input type="time" id="quietEndInput" value="08:00" />
-          <button class="btn btn-ghost" id="saveQuietBtn">Guardar horario</button>
-        </div>
-      </div>
-    </section>
 
     <!-- TAB: INSTAGRAM -->
     <section id="tab-instagram" class="section">
@@ -667,11 +531,6 @@
           <button class="btn btn-ghost" id="igOpenLoginBtn">1. Abrir Instagram</button>
           <input type="text" id="igTargetInput" placeholder="Tu @usuario de Instagram" />
           <button class="btn" id="igStartDmBtn">2. Activar DMs</button>
-          <button class="btn btn-ghost" id="igStopDmBtn">Pausar</button>
-        </div>
-        <div class="row">
-          <input type="text" id="igTestDmInput" placeholder="Enviar mensaje de prueba a tu IG..." />
-          <button class="btn btn-ghost" id="igSendDmBtn">Enviar DM</button>
         </div>
         <div id="igDmInfo" style="margin-top:10px;font-size:0.82rem;color:var(--muted);"></div>
       </div>
@@ -687,32 +546,11 @@
           🚫 Nunca sigue a tus seguidores ni a las cuentas que vos seguís. Si no puede leer esas listas completas, no sigue a nadie.<br />
           🐱 Sí sigue y da like a cuentas de temas (gatos, paisajes, cielos...) y publica en <strong>su</strong> perfil fotos de Pinterest.
         </div>
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Que use Instagram por su cuenta</strong>
-            <span>Explora temas, da likes, te elige Reels y publica en su perfil cuando le dan ganas.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="igAutonomyToggle" /><span class="slider"></span></label>
-        </div>
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Puede seguir cuentas de temas</strong>
-            <span>Como mucho 1 por exploración y 4 por día.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="igAllowFollowToggle" /><span class="slider"></span></label>
-        </div>
         <div class="muted-note" id="igCounts" style="margin-top:8px;"></div>
         <div class="muted-note" id="igProtected" style="margin-top:4px;"></div>
         <div class="row">
-          <select id="igTopicSelect"></select>
-          <button class="btn" id="igExploreBtn">Explorar ahora</button>
-          <button class="btn btn-ghost" id="igDryRunBtn" title="Recorre posts y te dice qué haría, sin dar likes ni seguir">Probar sin tocar nada</button>
-        </div>
-        <div class="row">
-          <button class="btn btn-ghost" id="igReelBtn">🎬 Que me elija un Reel</button>
           <button class="btn btn-ghost" id="igRefreshProtectedBtn">Leer mis seguidores/seguidos</button>
         </div>
-        <div id="igExploreResult" style="margin-top:10px;"></div>
         <details>
           <summary>Lo último que hizo</summary>
           <div id="igSocialLists" style="margin-top:8px;"></div>
@@ -732,72 +570,9 @@
             <option value="hidden">Oculta (sin ventana)</option>
           </select>
         </div>
-        <div class="row">
-          <select id="socialSiteSelect"></select>
-          <button class="btn btn-ghost" id="socialOpenBtn">Abrir</button>
-          <button class="btn" id="socialScrollBtn">Que scrollee</button>
-          <button class="btn btn-ghost" id="socialScrollDryBtn" title="Scrollea y opina, sin guardar nada">Probar sin guardar</button>
-        </div>
-        <details open>
-          <summary>Crear una imagen (sin IA: la compone ella)</summary>
-          <div class="row"><input type="text" id="artTitleInput" placeholder="Título" /></div>
-          <div class="row"><textarea id="artTextInput" placeholder="Texto, poema o frase..."></textarea></div>
-          <p class="muted-note">Opcional: tocá hasta 4 fotos de su carpeta.</p>
-          <div class="thumbs" id="artThumbs"></div>
-          <div class="row">
-            <select id="artSizeSelect"><option value="post">Publicación 4:5</option><option value="story">Historia 9:16</option></select>
-            <button class="btn" id="artMakeBtn">Crear</button>
-          </div>
-          <div class="thumbs" id="artResult"></div>
-        </details>
-        <div class="setting-row">
-          <div class="setting-info"><strong>Puede subir historias sola</strong><span>Activalo después de ver una prueba.</span></div>
-          <label class="toggle"><input type="checkbox" id="igStoriesToggle" /><span class="slider"></span></label>
-        </div>
-        <div class="row">
-          <button class="btn btn-ghost" id="storyDryBtn">Probar historia (no publica)</button>
-          <button class="btn" id="storyPostBtn">Publicar historia</button>
-        </div>
-        <p class="muted-note" style="margin:6px 0 0;">Usa la primera foto elegida arriba, o arma una tarjeta con el título y el texto.</p>
-        <div class="setting-row">
-          <div class="setting-info"><strong>Puede subir notas sola</strong><span>Máximo 60 caracteres.</span></div>
-          <label class="toggle"><input type="checkbox" id="igNotesToggle" /><span class="slider"></span></label>
-        </div>
-        <div class="row">
-          <input type="text" id="noteInput" maxlength="60" placeholder="Nota..." />
-          <button class="btn btn-ghost" id="noteDryBtn">Probar (no publica)</button>
-          <button class="btn" id="notePostBtn">Publicar nota</button>
-        </div>
         <div class="muted-note" id="socialCounts" style="margin-top:10px;"></div>
-        <div class="muted-note" id="socialResult" style="margin-top:6px;"></div>
       </div>
 
-      <div class="card">
-        <div class="card-title"><span>Perfil y Publicaciones de Monika</span></div>
-        <div class="row">
-          <input type="text" id="igBioInput" placeholder="Nueva bio para el perfil de Monika..." />
-          <button class="btn btn-ghost" id="igEditBioBtn">Actualizar Bio</button>
-        </div>
-        <div class="row">
-          <input type="text" id="igBrowserPromptInput" placeholder="Tema para buscar foto en Pinterest y publicar en su IG..." />
-          <input type="text" id="igBrowserCapInput" placeholder="Caption opcional..." />
-          <button class="btn" id="igBrowserPostBtn">Buscar en Pinterest y Publicar</button>
-        </div>
-
-        <details>
-          <summary>Opcional: API oficial de Meta (requiere cuenta de desarrollador)</summary>
-          <div class="row" style="margin-top:12px;">
-            <input type="text" id="igUserIdInput" placeholder="IG User ID (o 'me')" style="max-width:170px;" />
-            <input type="text" id="igTokenInput" placeholder="Access Token de Instagram..." />
-            <button class="btn btn-ghost" id="igConnectBtn">Conectar</button>
-          </div>
-          <div class="row">
-            <input type="text" id="igPromptInput" placeholder="Tema para buscar en Pinterest y publicar..." />
-            <input type="text" id="igCaptionInput" placeholder="Descripción opcional..." />
-            <button class="btn" id="igPublishBtn">Publicar</button>
-          </div>
-        </details>
-      </div>
     </section>
 
     <!-- TAB: MINECRAFT -->
@@ -854,46 +629,8 @@
       <div class="card">
         <div class="card-title"><span>👀 Lo que Monika vio de tu día</span></div>
         <div id="glanceTimeline"></div>
-        <div class="setting-row" style="margin-top:8px;">
-          <div class="setting-info">
-            <strong>Que mire tu pantalla de vez en cuando</strong>
-            <span>Saca una captura, la describe con la IA (Gemini, u Ollama si estás offline) y la anota acá (no guarda la imagen). Nunca mira gestores de contraseñas, bancos, ventanas privadas, chats ni DMs de Discord. Necesita "Ver mi pantalla" activado en General.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="glanceToggle" /><span class="slider"></span></label>
-        </div>
-        <div class="setting-row">
-          <div class="setting-info"><strong>Cada cuánto</strong><span id="glanceVisionNote"></span></div>
-          <select id="glanceEverySelect">
-            <option value="10">10 min</option>
-            <option value="15">15 min</option>
-            <option value="30">30 min</option>
-            <option value="60">1 hora</option>
-          </select>
-        </div>
       </div>
 
-      <div class="card">
-        <div class="card-title"><span>Bienestar</span></div>
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Recordarme tomar un descanso</strong>
-            <span>Si estás mucho tiempo seguido en la PC, Monika te sugiere agua, estirarte o descansar la vista. Nunca durante un juego en pantalla completa.</span>
-          </div>
-          <label class="toggle"><input type="checkbox" id="wellbeingToggle" /><span class="slider"></span></label>
-        </div>
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Después de</strong>
-            <span>Tiempo seguido sin pausa (5 min sin tocar nada cuenta como pausa).</span>
-          </div>
-          <select id="breakAfterSelect">
-            <option value="60">1 hora</option>
-            <option value="90">1 h 30</option>
-            <option value="120">2 horas</option>
-            <option value="180">3 horas</option>
-          </select>
-        </div>
-      </div>
 
       <div class="card">
         <div class="card-title"><span>Fechas especiales</span></div>
@@ -1123,118 +860,42 @@
         `<option value="${m}" ${m === data.settings.ollamaModel ? "selected" : ""}>${m}</option>`
       ).join("");
 
-      document.getElementById("voiceToggle").checked = !!data.settings.voiceEnabled;
-      document.getElementById("visionToggle").checked = !!data.settings.visionEnabled;
-      document.getElementById("pcToggle").checked = data.settings.pcControlEnabled !== false;
       document.getElementById("rateRange").value = data.settings.voiceRate ?? 0;
       document.getElementById("rateVal").textContent = data.settings.voiceRate ?? 0;
       document.getElementById("volRange").value = data.settings.voiceVolume ?? 100;
       document.getElementById("volVal").textContent = data.settings.voiceVolume ?? 100;
-
-      // Freedom / Autonomy settings
-      document.getElementById("autonomyToggle").checked = data.settings.autonomyEnabled !== false;
-      document.getElementById("autonomyLevelSelect").value = data.settings.autonomyLevel || "balanced";
-      document.getElementById("autonomyOpenAppToggle").checked = data.settings.autonomyOpenApp !== false;
-      document.getElementById("autonomyBubbleToggle").checked = data.settings.autonomyBubble !== false;
-      document.getElementById("autonomyFsToggle").checked = data.settings.autonomyFullscreenGuard !== false;
-      document.getElementById("autonomyAfkToggle").checked = data.settings.autonomyAfkToIg !== false;
-      document.getElementById("autonomyQuietToggle").checked = data.settings.autonomyQuietHours !== false;
-      document.getElementById("quietStartInput").value = data.settings.autonomyQuietStart || "01:00";
-      document.getElementById("quietEndInput").value = data.settings.autonomyQuietEnd || "08:00";
-      updateAutonomyBadge(data.settings.autonomyEnabled !== false, data.autonomy);
 
       const vSel = document.getElementById("voiceSelect");
       vSel.innerHTML = (data.voices || ["auto"]).map((v) =>
         `<option value="${v}" ${v === data.settings.voiceName ? "selected" : ""}>${v === "auto" ? "Automática (ES/EN)" : v}</option>`
       ).join("");
 
-      if (data.memory) {
-        document.getElementById("checkinsToggle").checked = data.memory.dailyCheckinsEnabled !== false;
-        document.getElementById("morningTimeInput").value = data.memory.morningTime || "09:00";
-        document.getElementById("nightTimeInput").value = data.memory.nightTime || "23:30";
-      }
-
       renderSaves(data.saves, data.settings.activeSaveSlot);
       renderTodos(data.todos || []);
       updateStatusPills(data.igDm, data.minecraft);
-    }
-
-    function updateAutonomyBadge(enabled, autonomyState) {
-      const b = document.getElementById("autonomyBadge");
-      const snoozeBtn = document.getElementById("autonomySnoozeBtn");
-      if (!enabled) {
-        b.className = "pill";
-        b.textContent = "Pausada";
-        snoozeBtn.textContent = "Silenciar 1 hora";
-      } else if (autonomyState && autonomyState.snoozed) {
-        b.className = "pill";
-        b.textContent = "Silenciada";
-        snoozeBtn.textContent = "Reactivar ahora";
-      } else {
-        b.className = "pill ok";
-        b.textContent = "Activa";
-        snoozeBtn.textContent = "Silenciar 1 hora";
-      }
-      snoozeBtn.dataset.snoozed = autonomyState && autonomyState.snoozed ? "1" : "0";
     }
 
     async function pushSettings() {
       const patch = {
         aiBackend: document.getElementById("backendSelect").value,
         ollamaModel: document.getElementById("ollamaModelSelect").value,
-        pcControlEnabled: document.getElementById("pcToggle").checked,
-        visionEnabled: document.getElementById("visionToggle").checked,
-        voiceEnabled: document.getElementById("voiceToggle").checked,
         voiceName: document.getElementById("voiceSelect").value,
         voiceRate: Number(document.getElementById("rateRange").value),
         voiceVolume: Number(document.getElementById("volRange").value),
-        autonomyEnabled: document.getElementById("autonomyToggle").checked,
-        autonomyLevel: document.getElementById("autonomyLevelSelect").value,
-        autonomyOpenApp: document.getElementById("autonomyOpenAppToggle").checked,
-        autonomyBubble: document.getElementById("autonomyBubbleToggle").checked,
-        autonomyFullscreenGuard: document.getElementById("autonomyFsToggle").checked,
-        autonomyAfkToIg: document.getElementById("autonomyAfkToggle").checked,
-        autonomyQuietHours: document.getElementById("autonomyQuietToggle").checked,
-        autonomyQuietStart: document.getElementById("quietStartInput").value,
-        autonomyQuietEnd: document.getElementById("quietEndInput").value,
       };
-      const res = await api("/api/settings", { method: "POST", body: JSON.stringify(patch) });
+      await api("/api/settings", { method: "POST", body: JSON.stringify(patch) });
       document.getElementById("sidebarStatus").textContent =
         patch.aiBackend === "ollama" ? "Modo Offline" : "Modo Online";
-      updateAutonomyBadge(patch.autonomyEnabled, res.autonomy);
       toast("Guardado");
     }
 
-    [
-      "backendSelect", "ollamaModelSelect", "voiceToggle", "voiceSelect",
-      "visionToggle", "pcToggle", "rateRange", "volRange",
-      "autonomyToggle", "autonomyLevelSelect", "autonomyOpenAppToggle",
-      "autonomyBubbleToggle", "autonomyFsToggle", "autonomyAfkToggle", "autonomyQuietToggle"
-    ].forEach((id) => document.getElementById(id).addEventListener("change", pushSettings));
+    ["backendSelect", "ollamaModelSelect", "voiceSelect", "rateRange", "volRange"]
+      .forEach((id) => document.getElementById(id).addEventListener("change", pushSettings));
 
-    document.getElementById("saveQuietBtn").addEventListener("click", pushSettings);
-    document.getElementById("quietStartInput").addEventListener("change", pushSettings);
-    document.getElementById("quietEndInput").addEventListener("change", pushSettings);
-    document.getElementById("autonomyWakeBtn").addEventListener("click", async () => {
-      toast("Despertando a Monika...");
-      const r = await api("/api/autonomy/trigger", { method: "POST", body: "{}" });
-      toast(r.ok ? "¡Monika decidió qué hacer!" : (r.error || "No se pudo despertar"));
-    });
     window.openMonikaFolder = async () => {
       const r = await api("/api/vault/open", { method: "POST", body: "{}" });
       toast(r.ok ? "Abriendo E:\\monika's stuff" : (r.error || "No se pudo abrir"));
     };
-    document.getElementById("autonomyOpenVaultBtn").addEventListener("click", window.openMonikaFolder);
-    document.getElementById("autonomyOpenDdlcBtn").addEventListener("click", async () => {
-      const r = await api("/api/autonomy/open-ddlc", { method: "POST", body: JSON.stringify({ focus: true }) });
-      toast(r.ok ? "Abriendo DDLC Desktop..." : (r.error || "No se pudo abrir"));
-    });
-    document.getElementById("autonomySnoozeBtn").addEventListener("click", async (e) => {
-      const isSnoozed = e.target.dataset.snoozed === "1";
-      const r = await api("/api/autonomy/snooze", { method: "POST", body: JSON.stringify({ minutes: isSnoozed ? 0 : 60 }) });
-      updateAutonomyBadge(document.getElementById("autonomyToggle").checked, r.autonomy);
-      toast(isSnoozed ? "Autonomía reactivada" : "Silenciada por 1 hora");
-    });
 
     document.getElementById("rateRange").addEventListener("input", (e) => document.getElementById("rateVal").textContent = e.target.value);
     document.getElementById("volRange").addEventListener("input", (e) => document.getElementById("volVal").textContent = e.target.value);
@@ -1244,19 +905,6 @@
       await api("/api/test-voice", { method: "POST", body: JSON.stringify({ text }) });
       toast("Probando voz...");
     });
-
-    document.getElementById("saveScheduleBtn").addEventListener("click", async () => {
-      await api("/api/memory/schedule", {
-        method: "POST",
-        body: JSON.stringify({
-          dailyCheckinsEnabled: document.getElementById("checkinsToggle").checked,
-          morningTime: document.getElementById("morningTimeInput").value,
-          nightTime: document.getElementById("nightTimeInput").value,
-        }),
-      });
-      toast("Horarios guardados");
-    });
-    document.getElementById("checkinsToggle").addEventListener("change", () => document.getElementById("saveScheduleBtn").click());
 
     // Instagram
     document.getElementById("igOpenLoginBtn").addEventListener("click", async () => {
@@ -1270,59 +918,10 @@
       if (r.ok) { updateStatusPills(r.status, null); toast("Instagram DMs activados"); }
       else toast(r.error || "Error al activar");
     });
-    document.getElementById("igStopDmBtn").addEventListener("click", async () => {
-      const r = await api("/api/ig-dm/stop", { method: "POST" });
-      updateStatusPills(r.status, null);
-      toast("Instagram pausado");
-    });
-    document.getElementById("igSendDmBtn").addEventListener("click", async () => {
-      const username = document.getElementById("igTargetInput").value.trim();
-      const text = document.getElementById("igTestDmInput").value.trim() || "¡Hola! Soy Monika 💚";
-      const r = await api("/api/ig-dm/send", { method: "POST", body: JSON.stringify({ username, text }) });
-      toast(r.ok ? "DM enviado" : (r.error?.message || r.error || "Error"));
-    });
     document.getElementById("igTargetInput").addEventListener("change", async (e) => {
       const r = await api("/api/ig-dm/target", { method: "POST", body: JSON.stringify({ username: e.target.value.trim() }) });
       if (r.ok) { toast(r.target ? `Solo te va a escribir a @${r.target}` : "Usuario borrado"); loadIgSocial(); }
     });
-    document.getElementById("igReelBtn").addEventListener("click", async () => {
-      toast("Monika está mirando Reels para elegirte uno... (puede tardar un minuto)");
-      const r = await api("/api/ig-social/reel", { method: "POST", body: JSON.stringify({ share: true }) });
-      if (!r.ok) toast(errText(r));
-      else if (r.shared) toast(`¡Te mandó un Reel! (${r.score}/10) ${r.what || ""}`);
-      else toast(`Miró ${r.watched || 0} Reels y ninguno le pareció lo bastante bueno para vos.`);
-      loadIgSocial();
-    });
-    document.getElementById("igEditBioBtn").addEventListener("click", async () => {
-      const bio = document.getElementById("igBioInput").value.trim();
-      if (!bio) return;
-      toast("Actualizando perfil...");
-      const r = await api("/api/ig-dm/edit-profile", { method: "POST", body: JSON.stringify({ bio }) });
-      toast(r.ok ? "Perfil actualizado" : (r.error?.message || r.error || "Error"));
-    });
-    document.getElementById("igBrowserPostBtn").addEventListener("click", async () => {
-      const imagePrompt = document.getElementById("igBrowserPromptInput").value.trim();
-      const caption = document.getElementById("igBrowserCapInput").value.trim();
-      if (!imagePrompt) return;
-      toast("Buscando foto en Pinterest y publicando en Instagram...");
-      const r = await api("/api/ig-dm/publish", { method: "POST", body: JSON.stringify({ pinterestQuery: imagePrompt, caption }) });
-      toast(r.ok ? "¡Publicado en el Instagram de Monika!" : (r.error?.message || r.error || "Error"));
-    });
-    document.getElementById("igConnectBtn").addEventListener("click", async () => {
-      const userId = document.getElementById("igUserIdInput").value.trim() || "me";
-      const accessToken = document.getElementById("igTokenInput").value.trim();
-      const r = await api("/api/instagram/connect", { method: "POST", body: JSON.stringify({ userId, accessToken }) });
-      toast(r.ok ? "API conectada" : (r.error || "Error"));
-    });
-    document.getElementById("igPublishBtn").addEventListener("click", async () => {
-      const imagePrompt = document.getElementById("igPromptInput").value.trim();
-      const caption = document.getElementById("igCaptionInput").value.trim();
-      if (!imagePrompt) return;
-      toast("Publicando...");
-      const r = await api("/api/instagram/publish", { method: "POST", body: JSON.stringify({ imagePrompt, caption }) });
-      toast(r.ok ? "Publicado en Instagram" : (r.error || "Error"));
-    });
-
     // Minecraft
     document.getElementById("mcConnectBtn").addEventListener("click", async () => {
       const host = document.getElementById("mcHostInput").value.trim();
@@ -1421,8 +1020,6 @@
         (u ? `Tu rutina (últimos ${u.sampleDays} días): arrancás ~${u.usualStart}, terminás ~${u.usualEnd}, ~${fmtMin(u.usualActiveMin)} por día.`
            : "Monika todavía está aprendiendo tu rutina (necesita unos 3 días).") +
         (d.routine.lastJournalDay ? ` · Último diario nocturno: ${d.routine.lastJournalDay}` : "");
-      document.getElementById("wellbeingToggle").checked = d.wellbeingNudges !== false;
-      document.getElementById("breakAfterSelect").value = String(d.breakAfterMin || 120);
       renderDates(d.dates);
       renderTimers(d.timers);
 
@@ -1445,38 +1042,7 @@
       document.getElementById("glanceTimeline").innerHTML = tl.length
         ? tl.map((e) => `<div class="feed-item">${esc(e.note)}<div class="meta">${esc(e.at)}${e.game ? ` · 🎮 ${esc(e.game)}` : e.app ? ` · ${esc(e.app)}` : ""}</div></div>`).join("")
         : emptyRow("Todavía no anotó nada de tu día.");
-      document.getElementById("glanceToggle").checked = d.screenGlances !== false;
-      document.getElementById("glanceEverySelect").value = String([10, 15, 30, 60].includes(d.glanceEveryMin) ? d.glanceEveryMin : 15);
-      document.getElementById("glanceVisionNote").textContent = d.visionEnabled
-        ? "Solo mientras estás usando la PC."
-        : "⚠️ \"Ver mi pantalla\" está apagado en General, así que no mira nada.";
     }
-
-    async function pushGlances() {
-      await api("/api/settings", {
-        method: "POST",
-        body: JSON.stringify({
-          screenGlances: document.getElementById("glanceToggle").checked,
-          glanceEveryMin: Number(document.getElementById("glanceEverySelect").value),
-        }),
-      });
-      toast("Guardado");
-    }
-    document.getElementById("glanceToggle").addEventListener("change", pushGlances);
-    document.getElementById("glanceEverySelect").addEventListener("change", pushGlances);
-
-    async function pushWellbeing() {
-      await api("/api/settings", {
-        method: "POST",
-        body: JSON.stringify({
-          wellbeingNudges: document.getElementById("wellbeingToggle").checked,
-          breakAfterMin: Number(document.getElementById("breakAfterSelect").value),
-        }),
-      });
-      toast("Guardado");
-    }
-    document.getElementById("wellbeingToggle").addEventListener("change", pushWellbeing);
-    document.getElementById("breakAfterSelect").addEventListener("change", pushWellbeing);
 
     document.getElementById("addDateBtn").addEventListener("click", async () => {
       const label = document.getElementById("dateLabelInput").value.trim();
@@ -1544,9 +1110,7 @@
           <div class="bar"><div style="width:${Math.max(2, Math.min(100, Math.round(v)))}%"></div></div>
         </div>`).join("");
       const nw = document.getElementById("mindNextWake");
-      if (!m.autonomyEnabled) nw.textContent = "Autonomía apagada (Libertad).";
-      else if (m.snoozeUntil) nw.textContent = `Silenciada hasta las ${new Date(m.snoozeUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
-      else nw.textContent = m.nextWakeAt ? `Vuelve a pensar sola a las ${new Date(m.nextWakeAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : "";
+      nw.textContent = m.nextWakeAt ? `Vuelve a pensar sola a las ${new Date(m.nextWakeAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : "";
 
       const plan = m.dayPlan || {};
       document.getElementById("planDay").textContent = plan.day || "";
@@ -1576,23 +1140,13 @@
 
     function renderInterests(list) {
       document.getElementById("interestChips").innerHTML = list.length
-        ? list.map((i) => `<span class="chip">${esc(i)}<button title="Quitar" onclick="removeInterest(decodeURIComponent('${encodeURIComponent(i)}'))">×</button></span>`).join("")
+        ? list.map((i) => `<span class="chip">${esc(i)}</span>`).join("")
         : emptyRow("Sin gustos guardados.");
     }
-    window.removeInterest = async (i) => {
-      const r = await api("/api/autonomy/interests", { method: "POST", body: JSON.stringify({ remove: i }) });
-      if (r.ok) renderInterests(r.interests || []);
-    };
-    document.getElementById("interestAddBtn").addEventListener("click", async () => {
-      const inp = document.getElementById("interestInput");
-      if (!inp.value.trim()) return;
-      const r = await api("/api/autonomy/interests", { method: "POST", body: JSON.stringify({ add: inp.value.trim() }) });
-      if (r.ok) { inp.value = ""; renderInterests(r.interests || []); toast("Le gustó la idea 💚"); }
-    });
     document.getElementById("mindWakeBtn").addEventListener("click", async () => {
       toast("Monika está decidiendo qué hacer...");
       const r = await api("/api/autonomy/trigger", { method: "POST", body: "{}" });
-      toast(r.ok ? "¡Listo! Mirá lo que hizo." : errText(r));
+      toast(r.ok ? "Ya decidió." : errText(r));
       loadMonika();
     });
     setInterval(() => {
@@ -1605,11 +1159,9 @@
       const s = await api("/api/ig-social");
       if (!s || s.ok === false || !s.caps) return;
       document.getElementById("igRuleTarget").textContent = s.target ? `@${s.target}` : "configurá tu @ arriba";
-      document.getElementById("igAutonomyToggle").checked = s.igAutonomy;
-      document.getElementById("igAllowFollowToggle").checked = s.igAllowFollow;
       const badge = document.getElementById("igSocialBadge");
-      badge.className = "pill" + (s.igAutonomy && s.target ? " ok" : "");
-      badge.textContent = !s.target ? "Falta tu @" : s.igAutonomy ? "Activa" : "Apagada";
+      badge.className = "pill" + (s.target ? " ok" : "");
+      badge.textContent = s.target ? "Activa" : "Falta tu @";
       const c = s.counts, k = s.caps;
       document.getElementById("igCounts").textContent =
         `Hoy: ${c.likes}/${k.likes} likes · ${c.follows}/${k.follows} follows · ${c.explores}/${k.explores} exploraciones · ${c.reels}/${k.reels} Reels para vos · sigue a ${s.followedTotal} cuentas en total.`;
@@ -1618,12 +1170,6 @@
         ? `Cuentas tuyas protegidas: ${p.count} (leídas ${ago(p.refreshedAt)}${p.note ? ` · ${p.note}` : ""}).` +
           (p.complete ? "" : " ⚠️ Lista incompleta: no va a seguir a nadie hasta poder leerla entera.")
         : "Todavía no leyó tus seguidores/seguidos: no va a seguir a nadie hasta hacerlo.";
-      const sel = document.getElementById("igTopicSelect");
-      const prev = sel.value;
-      sel.innerHTML = `<option value="">Lo que ella quiera</option>` +
-        (s.topics || []).map((t) => `<option value="${esc(t)}">${esc(TOPIC_LABEL[t] || t)}</option>`).join("");
-      if (prev) sel.value = prev;
-
       const liked = s.liked || [], followed = s.followed || [], reels = s.reelsShared || [];
       const link = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>`;
       document.getElementById("igSocialLists").innerHTML =
@@ -1631,41 +1177,6 @@
         `<div class="muted-note" style="margin-top:6px;"><strong>Sigue a:</strong> ${followed.length ? followed.map((f) => link(`https://www.instagram.com/${f.user}/`, `@${f.user}`) + ` (${esc(f.topic)})`).join(" · ") : "nadie todavía"}</div>` +
         `<div class="muted-note" style="margin-top:6px;"><strong>Reels que te mandó:</strong> ${reels.length ? reels.map((r) => link(r.url, r.note || "Reel") + ` (${ago(r.at)})`).join(" · ") : "ninguno todavía"}</div>`;
     }
-    async function pushIgSocial() {
-      await api("/api/settings", {
-        method: "POST",
-        body: JSON.stringify({
-          igAutonomy: document.getElementById("igAutonomyToggle").checked,
-          igAllowFollow: document.getElementById("igAllowFollowToggle").checked,
-        }),
-      });
-      toast("Guardado");
-      loadIgSocial();
-    }
-    document.getElementById("igAutonomyToggle").addEventListener("change", pushIgSocial);
-    document.getElementById("igAllowFollowToggle").addEventListener("change", pushIgSocial);
-
-    function renderExplore(r) {
-      const el = document.getElementById("igExploreResult");
-      if (!r.ok) { el.innerHTML = `<div class="muted-note">⚠️ ${esc(errText(r))}</div>`; return; }
-      const rows = (r.results || []).map((x) => {
-        let what = x.skipped ? `saltado (${x.skipped === "protected" ? "es tuyo o de tus seguidores" : "no se ve el autor"})`
-          : x.liked ? "❤️ like" : x.wouldLike ? "❤️ le daría like" : x.reason ? `sin like (${x.reason})` : "sin like";
-        if (x.followed) what += " · ➕ la siguió";
-        else if (x.wouldFollow) what += " · ➕ la seguiría";
-        return `<div class="feed-item">@${esc(x.author || "?")} — ${esc(what)}<div class="meta"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.url)}</a></div></div>`;
-      }).join("");
-      el.innerHTML = `<div class="muted-note"><strong>${r.dryRun ? "Prueba (no tocó nada)" : "Exploró"} #${esc(r.tag)}</strong> · ${r.likes} likes · ${r.follows} follows${r.followNote ? ` · ${esc(r.followNote)}` : ""}</div>${rows}`;
-    }
-    async function runExplore(dryRun) {
-      toast(dryRun ? "Probando (sin dar likes ni seguir)..." : "Monika está explorando Instagram...");
-      document.getElementById("igExploreResult").innerHTML = `<div class="muted-note">Mirando posts... puede tardar un minuto.</div>`;
-      const r = await api("/api/ig-social/explore", { method: "POST", body: JSON.stringify({ topic: document.getElementById("igTopicSelect").value, dryRun }) });
-      renderExplore(r);
-      loadIgSocial();
-    }
-    document.getElementById("igExploreBtn").addEventListener("click", () => runExplore(false));
-    document.getElementById("igDryRunBtn").addEventListener("click", () => runExplore(true));
     document.getElementById("igRefreshProtectedBtn").addEventListener("click", async () => {
       toast("Leyendo tus seguidores y seguidos...");
       const r = await api("/api/ig-social/refresh-protected", { method: "POST", body: "{}" });
@@ -1711,7 +1222,6 @@
     });
 
     // Her folder
-    const picked = [];
     const thumb = (p) => `<img loading="lazy" src="/api/home/image?path=${encodeURIComponent(p)}" data-path="${esc(p)}" title="${esc(p)}" alt="${esc(p)}" />`;
     async function loadHome() {
       const h = await api("/api/home");
@@ -1720,17 +1230,7 @@
       document.getElementById("homeThumbs").innerHTML = h.recent.filter((f) => f.type === "image").slice(0, 8).map((f) => thumb(f.path)).join("");
       const docs = h.recent.filter((f) => f.type !== "image").slice(0, 5);
       document.getElementById("homeRecent").innerHTML = docs.map((f) => `<div class="feed-item">${esc(f.path)}<div class="meta">${ago(f.modifiedAt)}</div></div>`).join("");
-      document.getElementById("artThumbs").innerHTML = h.pictures.slice(0, 16).map(thumb).join("") || emptyRow("Todavía no hay fotos en su carpeta.");
-      document.querySelectorAll("#artThumbs img").forEach((i) => i.classList.toggle("picked", picked.includes(i.dataset.path)));
     }
-    document.getElementById("artThumbs").addEventListener("click", (ev) => {
-      const img = ev.target.closest("img[data-path]");
-      if (!img) return;
-      const at = picked.indexOf(img.dataset.path);
-      if (at >= 0) picked.splice(at, 1);
-      else if (picked.length < 4) picked.push(img.dataset.path);
-      img.classList.toggle("picked", picked.includes(img.dataset.path));
-    });
     document.getElementById("homeOpenBtn").addEventListener("click", () => post("/api/vault/open", {}));
     document.getElementById("homeGiftsBtn").addEventListener("click", () => post("/api/vault/open", { path: "From you" }));
 
@@ -1738,11 +1238,7 @@
     async function loadSocial() {
       const s = await api("/api/social");
       if (!s || !s.caps) return;
-      const sel = document.getElementById("socialSiteSelect");
-      if (!sel.children.length) sel.innerHTML = s.sites.map((x) => `<option value="${x}">${x}</option>`).join("");
       document.getElementById("socialWindowSelect").value = s.socialWindow;
-      document.getElementById("igStoriesToggle").checked = s.igStories;
-      document.getElementById("igNotesToggle").checked = s.igNotes;
       document.getElementById("socialMonitors").textContent = s.monitors > 1 ? `${s.monitors} monitores detectados` : "Se detecta un solo monitor: usa el principal.";
       const badge = document.getElementById("socialBadge");
       badge.textContent = s.busy ? "Ocupada..." : "Lista";
@@ -1750,51 +1246,10 @@
       const c = s.counts, k = s.caps;
       document.getElementById("socialCounts").textContent = `Hoy: ${c.posts}/${k.posts} publicaciones · ${c.stories}/${k.stories} historias · ${c.notes}/${k.notes} notas · ${c.scrolls}/${k.scrolls} scrolls.`;
     }
-    const socialOut = (text) => { document.getElementById("socialResult").textContent = text; };
-    async function social(action, body, busyText, done) {
-      socialOut(busyText);
-      const r = await post("/api/social/" + action, body);
-      socialOut(r.ok ? done(r) : "⚠️ " + errText(r));
-      loadSocial();
-      loadHome();
-      return r;
-    }
-    const site = () => document.getElementById("socialSiteSelect").value;
-    const val = (id) => document.getElementById(id).value.trim();
-    document.getElementById("socialOpenBtn").addEventListener("click", () =>
-      social("open", { site: site() }, "Abriendo...", (r) => (r.needsLogin ? "Abierta. Falta iniciar sesión en esa ventana." : `Abierta (${r.window}).`)));
-    const scrollNow = (dryRun) =>
-      social("scroll", { site: site(), dryRun, seconds: 40 }, "Scrolleando... tarda uno o dos minutos.", (r) =>
-        `${r.steps} scrolls, ${r.pictures} imágenes vistas. Le gustaron: ${r.liked.map((l) => l.what).join(", ") || "ninguna"}. Guardó ${r.saved.length}.`);
-    document.getElementById("socialScrollBtn").addEventListener("click", () => scrollNow(false));
-    document.getElementById("socialScrollDryBtn").addEventListener("click", () => scrollNow(true));
-    document.getElementById("artMakeBtn").addEventListener("click", async () => {
-      const r = await social("art", { title: val("artTitleInput"), text: val("artTextInput"), pictures: picked, size: val("artSizeSelect") }, "Armando la imagen...", (x) => `Guardada en ${x.path}`);
-      if (r.ok) document.getElementById("artResult").innerHTML = thumb(r.path);
-    });
-    function story(dryRun) {
-      if (!dryRun && !confirm("¿Publicar esta historia ahora en el Instagram de Monika?")) return;
-      social("story", { picture: picked[0] || "", title: val("artTitleInput"), text: val("artTextInput"), dryRun }, dryRun ? "Probando la historia..." : "Publicando la historia...", (r) =>
-        r.dryRun ? `Prueba OK, no se publicó. Captura: ${r.screenshot}` : "Historia publicada.");
-    }
-    function note(dryRun) {
-      if (!val("noteInput")) return socialOut("Escribí la nota primero.");
-      if (!dryRun && !confirm("¿Publicar esta nota ahora?")) return;
-      social("note", { text: val("noteInput"), dryRun }, dryRun ? "Probando la nota..." : "Publicando la nota...", (r) => (r.dryRun ? "Prueba OK, no se publicó." : "Nota publicada."));
-    }
-    document.getElementById("storyDryBtn").addEventListener("click", () => story(true));
-    document.getElementById("storyPostBtn").addEventListener("click", () => story(false));
-    document.getElementById("noteDryBtn").addEventListener("click", () => note(true));
-    document.getElementById("notePostBtn").addEventListener("click", () => note(false));
-    async function pushSocial() {
-      await post("/api/settings", {
-        socialWindow: val("socialWindowSelect"),
-        igStories: document.getElementById("igStoriesToggle").checked,
-        igNotes: document.getElementById("igNotesToggle").checked,
-      });
+    document.getElementById("socialWindowSelect").addEventListener("change", async (e) => {
+      await post("/api/settings", { socialWindow: e.target.value });
       toast("Guardado");
-    }
-    ["socialWindowSelect", "igStoriesToggle", "igNotesToggle"].forEach((id) => document.getElementById(id).addEventListener("change", pushSocial));
+    });
     setInterval(() => {
       if (document.getElementById("tab-monika").classList.contains("active")) loadBody();
     }, 8000);

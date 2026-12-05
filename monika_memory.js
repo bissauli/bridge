@@ -134,7 +134,6 @@ function startDailyScheduler(onCheckin) {
   if (schedulerHandle) clearInterval(schedulerHandle);
   const tick = () => {
     const mem = load();
-    if (!mem.dailyCheckinsEnabled) return;
     const now = new Date();
     const nowMin = now.getHours() * 60 + now.getMinutes();
     for (const kind of ["morning", "night"]) {

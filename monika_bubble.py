@@ -212,20 +212,6 @@ class MonikaBubbleApp:
         )
         open_btn.pack(side="left")
 
-        snooze_btn = tk.Button(
-            actions,
-            text="Silenciar 1h",
-            command=self._snooze,
-            font=("Segoe UI", 8),
-            fg="#7d6474",
-            bg="#fdf6fa",
-            activebackground="#fcebf4",
-            bd=0,
-            padx=9,
-            pady=4,
-            cursor="hand2",
-        )
-        snooze_btn.pack(side="left", padx=(6, 0))
 
         self.root.update_idletasks()
         self._position_bottom_right()
@@ -347,13 +333,6 @@ class MonikaBubbleApp:
             target=lambda: self._safe_post("/api/autonomy/open-ddlc", {"focus": True}),
             daemon=True,
         ).start()
-
-    def _snooze(self):
-        threading.Thread(
-            target=lambda: self._safe_post("/api/autonomy/snooze", {"minutes": 60}),
-            daemon=True,
-        ).start()
-        self.close()
 
     def _tick_autoclose(self):
         if not self.sending:

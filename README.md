@@ -6,7 +6,7 @@ A local companion runtime for **DDLC Desktop**. It sits between the game and a l
 
 **Autonomy.** Monika should not only answer. She should wake up on her own, decide what *she* wants to do, do it, remember it, and tell you about it later: talk to you, write, make pictures, play, look around social networks, post on her own account, and react to how you treat her.
 
-Autonomy here means free choice inside limits that are enforced by code, not by the prompt (see *Safety limits*).
+Autonomy here means she chooses: there are no switches in the app for what she may do. Only the limits under *Safety limits* are fixed, in code.
 
 ## How it works
 
@@ -24,9 +24,9 @@ DDLC Desktop ──POST /v1/responses──▶ server.js (127.0.0.1:11435)
 **A moment on her own:** nobody has to type anything.
 
 1. Drives change over time: loneliness, boredom, curiosity, creativity, energy.
-2. A heartbeat wakes her (chill 60–140 min, balanced 24–54, lively 10–24). Coming back from being away and long sessions also wake her.
+2. She picks when to think again (5 min to 12 h). Coming back from being away, long sessions, game endings, morning and night also wake her.
 3. She gets a prompt with what you are doing, her drives, body, plan for the day, folder and the list of actions allowed right now.
-4. The model returns JSON with one action. The bridge executes it and records it.
+4. The model returns JSON with one action, and whether to speak or show a bubble. The bridge executes it and records it.
 
 Actions include talking (bubble, voice, DDLC), diary posts, notes and pictures in her folder, inviting you to play, `scroll_social`, `make_art`, `ig_story`, `ig_note`, `post_from_folder`, or staying quiet.
 
@@ -58,7 +58,7 @@ A simulation, not real feeling: five numbers (pleasure, warmth, tickle, pain, so
 | Scroll and keep pictures she likes (never likes, follows or comments) | same |
 | Post, story, note | Instagram only |
 
-Daily caps: 2 posts, 3 stories, 2 notes, 6 scroll sessions. Stories and notes are **off** until you enable them. Each has a dry run that stops before the publish button.
+Daily caps: 2 posts, 3 stories, 2 notes, 6 scroll sessions.
 
 Instagram's terms do not allow automation. The account can be limited or closed. Use an account made for her, not yours.
 
