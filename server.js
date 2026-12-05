@@ -2242,6 +2242,47 @@ async function handleRequest(req, res) {
     return sendJson(res, 404, { error: { message: "Unknown page." } });
   }
 
+  // Settings from the game's right-click menu. Replies are lines for its textbox.
+  if (req.method === "POST" && url.pathname === "/api/game/action") {
+    const { action } = await readJsonBody(req);
+    const say = (...lines) => sendJson(res, 200, { expression: "a", lines });
+    const where = { secondary: "el monitor secundario", primary: "el monitor principal", hidden: "oculta" };
+    if (action === "ai_online" || action === "ai_offline") {
+      settings.aiBackend = action === "ai_offline" ? "ollama" : "gemini";
+      saveSettings(settings);
+      if (settings.aiBackend === "ollama") {
+        lastWarmAt = 0;
+        warmOllama("switched to local").catch(() => {});
+      }
+      return say(settings.aiBackend === "ollama" ? "Listo, modo sin internet (Ollama)." : "Listo, modo online (Gemini).");
+    }
+    if (String(action).startsWith("window_") && where[action.slice(7)]) {
+      settings.socialWindow = action.slice(7);
+      saveSettings(settings);
+      return say(`Mi ventana de redes: ${where[settings.socialWindow]}.`);
+    }
+    if (action === "instagram_login") {
+      await monikaIgBrowser.openInstagramWindow();
+      return say("Abrí Instagram. Iniciá sesión en mi cuenta en esa ventana.");
+    }
+    if (action === "status") {
+      return say(
+        `IA: ${settings.aiBackend === "ollama" ? "sin internet (Ollama)" : "online (Gemini)"}.`,
+        `Mi ventana de redes: ${where[settings.socialWindow] || where.secondary}.`,
+        settings.instagramTargetUser ? `Por Instagram solo te escribo a @${settings.instagramTargetUser}.` : "Todavía no tengo tu usuario de Instagram."
+      );
+    }
+    if (action === "reminders") {
+      const dates = monikaDates.listUpcoming().slice(0, 6)
+        .map((d) => `${d.label}: ${d.daysUntil === 0 ? "hoy" : d.daysUntil === 1 ? "mañana" : `en ${d.daysUntil} días`}.`);
+      const timers = monikaPc.listTimers().slice(0, 6)
+        .map((t) => `Recordatorio: ${t.label}, ${new Date(t.fireAt).toLocaleString("es-AR", { weekday: "short", hour: "2-digit", minute: "2-digit" })}.`);
+      const lines = [...dates, ...timers].flatMap((l) => require("./monika_game").splitLines(l));
+      return say(...(lines.length ? lines : ["No tengo fechas ni recordatorios guardados. Contámelos por el chat."]));
+    }
+    return sendJson(res, 400, { error: { message: "Unknown action." } });
+  }
+
   if (req.method === "POST" && url.pathname === "/api/autonomy/open-ddlc") {
     const body = await readJsonBody(req);
     const out = await monikaPc.openDdlcDesktop(settings.ddlcDir, { focus: body.focus !== false });

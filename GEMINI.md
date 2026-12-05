@@ -38,6 +38,7 @@ The game only talks to a loopback custom endpoint, and only for Monika. Changing
 | `GET /api/game/outbox` (every 2 s while visible) | | `{"messages":[{"expression":"a","lines":["..."]}]}` |
 | `POST /api/senses/touch` | `{"stimulus":"headpat"}` | `{"line":"...","mood":"...","refused":false}` |
 | `GET /api/game/page?name=diary\|day` | | `{"expression":"e","lines":["..."]}` |
+| `POST /api/game/action` | `{"action":"status"}` | `{"expression":"a","lines":["..."]}` |
 
 Lines are at most 150 characters with no emoji (`splitLines` in `monika_game.js`). `expression` is the game's sprite code. Polling the outbox is how the bridge knows the game is there; otherwise it falls back to the desktop bubble.
 
@@ -62,11 +63,10 @@ Changes there so far: `include/behaviour/bridge_link.h` (network thread and mess
 
 ## Where things stand
 
-Done: no ability switches; her own messages in the game window; touching her; diary and day in the right-click menu.
+Done: no ability switches; her own messages in the game window; touching her; diary and day in the right-click menu; settings submenu.
 
 Next:
 
-- Settings in the game (built locally, check `git log` for whether `POST /api/game/action` has landed).
 - Still only in the old app: Instagram username and DM activation, local model choice, adding or deleting dates, reminders and tasks, saved games, Minecraft, minigames.
 - Point her "open DDLC" action and Windows startup at the new build once the owner is happy with it.
 
