@@ -2234,6 +2234,14 @@ async function handleRequest(req, res) {
     return sendJson(res, 200, require("./monika_game").poll());
   }
 
+  if (req.method === "GET" && url.pathname === "/api/game/page") {
+    const game = require("./monika_game");
+    const name = url.searchParams.get("name");
+    if (name === "diary") return sendJson(res, 200, { expression: "e", lines: game.diaryLines(monikaStudio.listPosts()) });
+    if (name === "day") return sendJson(res, 200, { expression: "a", lines: game.dayLines(monikaAutonomy.getMindState(), monikaRoutine.getTodaySummary()) });
+    return sendJson(res, 404, { error: { message: "Unknown page." } });
+  }
+
   if (req.method === "POST" && url.pathname === "/api/autonomy/open-ddlc") {
     const body = await readJsonBody(req);
     const out = await monikaPc.openDdlcDesktop(settings.ddlcDir, { focus: body.focus !== false });

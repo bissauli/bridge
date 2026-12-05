@@ -38,4 +38,26 @@ function poll() {
   return { messages };
 }
 
-module.exports = { deliver, poll, connected, splitLines };
+// Her diary and her day, as lines for the game's textbox.
+function diaryLines(posts) {
+  const out = [];
+  for (const p of (posts || []).slice(0, 5)) {
+    const date = p.createdAt ? new Date(p.createdAt).toLocaleDateString("es-AR", { day: "numeric", month: "long" }) : "";
+    out.push([date, p.title].filter(Boolean).join(" - ") + (p.imageUrl ? " (con foto)" : ""));
+    out.push(...splitLines(p.caption));
+  }
+  return out.filter(Boolean).length ? out.filter(Boolean) : ["Todavía no escribí nada en mi diario."];
+}
+
+function dayLines(mind, today) {
+  const out = [];
+  const mins = Math.round(today?.activeMin || 0);
+  if (mins) out.push(`Hoy estuviste ${mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`} en la PC.`);
+  for (const i of mind?.dayPlan?.items || []) {
+    out.push(...splitLines(`${i.done ? "Ya hice" : "Quiero hacer"}: ${i.why || i.detail || i.action}.`));
+  }
+  for (const a of (mind?.recentSoloActivities || []).slice(0, 4)) out.push(...splitLines(`${a.summary}.`.replace(/\.\.$/, ".")));
+  return out.length ? out : ["Todavía no tengo nada para contarte de hoy."];
+}
+
+module.exports = { deliver, poll, connected, splitLines, diaryLines, dayLines };
