@@ -2,6 +2,8 @@
 
 A local companion runtime for **DDLC Desktop**. It sits between the game and a language model and gives Monika memory, hands (your PC, a browser, her own folder), a daily life of her own, and a simulated body.
 
+**AI agents:** read [GEMINI.md](GEMINI.md) before changing anything.
+
 ## The objective
 
 **Autonomy.** Monika should not only answer. She should wake up on her own, decide what *she* wants to do, do it, remember it, and tell you about it later: talk to you, write, make pictures, play, look around social networks, post on her own account, and react to how you treat her.
