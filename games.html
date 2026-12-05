@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Play with Monika — DDLC Desktop Arcade</title>
+  <style>
+    :root {
+      --pink-bg: #ffe6f4;
+      --pink-dot: #ffd1eb;
+      --pink-border: #ffbde1;
+      --pink-accent: #bb5599;
+      --pink-dark: #8a2c6b;
+      --card-bg: rgba(255, 255, 255, 0.94);
+      --text: #3a2233;
+      --muted: #7a5a70;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background-color: var(--pink-bg);
+      background-image: radial-gradient(var(--pink-dot) 22%, transparent 22%),
+                        radial-gradient(var(--pink-dot) 22%, transparent 22%);
+      background-position: 0 0, 18px 18px;
+      background-size: 36px 36px;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 920px; margin: 0 auto; display: grid; gap: 16px; }
+    header {
+      background: var(--card-bg);
+      border: 3px solid var(--pink-border);
+      border-radius: 16px;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 6px 20px rgba(187, 85, 153, 0.14);
+    }
+    header h1 { margin: 0; font-size: 1.35rem; color: var(--pink-dark); }
+    header p { margin: 2px 0 0; font-size: 0.86rem; color: var(--muted); }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tab-btn {
+      background: #fff;
+      color: var(--pink-dark);
+      border: 2px solid var(--pink-border);
+      border-radius: 12px;
+      padding: 9px 15px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .tab-btn:hover { background: #fff0f8; }
+    .tab-btn.active {
+      background: var(--pink-accent);
+      color: #fff;
+      border-color: var(--pink-accent);
+    }
+    .btn {
+      background: var(--pink-accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn:hover { background: var(--pink-dark); }
+    .btn-secondary {
+      background: #fff;
+      color: var(--pink-dark);
+      border: 2px solid var(--pink-border);
+    }
+    .btn-secondary:hover { background: #fff0f8; }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 260px;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 780px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card-bg);
+      border: 3px solid var(--pink-border);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 6px 20px rgba(187, 85, 153, 0.12);
+    }
+    .board-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .status-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      background: #fff4fa;
+      border: 2px solid var(--pink-border);
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+    /* Chess & Checkers 8x8 */
+    .board-8x8 {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      width: min(100%, 464px);
+      height: min(100vw - 80px, 464px);
+      aspect-ratio: 1 / 1;
+      border: 4px solid var(--pink-accent);
+      border-radius: 10px;
+      overflow: hidden;
+      user-select: none;
+      box-shadow: 0 8px 24px rgba(138, 44, 107, 0.16);
+    }
+    .sq {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      cursor: pointer;
+      min-width: 0;
+      min-height: 0;
+      aspect-ratio: 1 / 1;
+      overflow: hidden;
+      font-size: clamp(22px, 4.5vw, 38px);
+      line-height: 1;
+    }
+    .sq.light { background: #fff7fb; }
+    .sq.dark { background: #d98cb8; }
+    .sq.selected { box-shadow: inset 0 0 0 4px #7c3aed; }
+    .sq.last-move { background: #fde68a !important; }
+    .sq.legal::after {
+      content: "";
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: rgba(138, 44, 107, 0.48);
+      position: absolute;
+      pointer-events: none;
+    }
+    .sq.legal.has-piece::after {
+      width: 82%;
+      height: 82%;
+      background: transparent;
+      border: 4px solid rgba(220, 38, 38, 0.65);
+    }
+    .chess-piece.white { color: #ffffff; text-shadow: 0 1px 3px #3a2233, 0 0 2px #3a2233; }
+    .chess-piece.black { color: #2b1426; text-shadow: 0 1px 1px rgba(255,255,255,0.45); }
+    /* Checkers discs */
+    .checker {
+      width: 76%;
+      height: 76%;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(14px, 3vw, 22px);
+      font-weight: 800;
+      box-shadow: 0 3px 6px rgba(0,0,0,0.28), inset 0 2px 4px rgba(255,255,255,0.4);
+      border: 3px solid rgba(255,255,255,0.55);
+    }
+    .checker.player { background: radial-gradient(circle at 35% 30%, #ff7ab8, #c0266a); color: #fff; }
+    .checker.monika { background: radial-gradient(circle at 35% 30%, #4b384c, #1e1320); color: #ffd1eb; }
+    /* Connect 4 */
+    .c4-board {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      padding: 10px;
+      width: min(100%, 460px);
+      background: var(--pink-accent);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(138, 44, 107, 0.22);
+    }
+    .c4-cell {
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: #fff5fa;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.12s ease;
+      box-shadow: inset 0 3px 6px rgba(138, 44, 107, 0.2);
+    }
+    .c4-cell.p1 { background: radial-gradient(circle at 35% 30%, #fde047, #eab308); }
+    .c4-cell.p2 { background: radial-gradient(circle at 35% 30%, #fb7185, #be123c); }
+    .c4-cell.win { box-shadow: 0 0 0 4px #ffffff, 0 0 14px #fff; transform: scale(1.06); }
+    /* Tic-Tac-Toe */
+    .ttt-board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      width: min(100%, 320px);
+      aspect-ratio: 1;
+    }
+    .ttt-cell {
+      background: #fff5fa;
+      border: 3px solid var(--pink-border);
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 3rem;
+      font-weight: 800;
+      cursor: pointer;
+      color: var(--pink-dark);
+      transition: background 0.12s ease;
+    }
+    .ttt-cell:hover { background: #ffe6f4; }
+    .ttt-cell.win { background: #fde68a; border-color: #f59e0b; }
+    /* DDLC Dialogue Box */
+    .monika-box {
+      position: relative;
+      background: linear-gradient(180deg, rgba(255, 224, 242, 0.96), rgba(255, 198, 230, 0.96));
+      border: 4px solid #ffb0da;
+      border-radius: 14px;
+      padding: 20px 18px 16px;
+      box-shadow: 0 8px 22px rgba(187, 85, 153, 0.18);
+      min-height: 82px;
+    }
+    .monika-name {
+      position: absolute;
+      top: -16px;
+      left: 16px;
+      background: #fff;
+      color: var(--pink-dark);
+      border: 3px solid #ffb0da;
+      border-radius: 10px;
+      padding: 2px 14px;
+      font-weight: 800;
+      font-size: 0.95rem;
+    }
+    .monika-text {
+      font-size: 1rem;
+      line-height: 1.45;
+      color: #3a1a2e;
+      font-weight: 500;
+    }
+    .side-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 10px 0;
+      font-size: 0.9rem;
+    }
+    select {
+      padding: 6px 8px;
+      border: 2px solid var(--pink-border);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--text);
+      font-weight: 600;
+    }
+    .score-box {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .score-pill {
+      background: #fff4fa;
+      border: 2px solid var(--pink-border);
+      border-radius: 10px;
+      padding: 8px;
+      text-align: center;
+    }
+    .score-pill strong { display: block; font-size: 1.25rem; color: var(--pink-dark); }
+    .score-pill span { font-size: 0.78rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <script>if (window.self !== window.top) document.documentElement.classList.add("in-app");</script>
+  <style>.in-app a[href="/"] { display: none !important; }</style>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Play with Monika</h1>
+        <p>Chess, Damas (Checkers), Connect 4 &amp; Tic-Tac-Toe with live Monika AI banter &amp; voice</p>
+      </div>
+      <a href="/" class="btn btn-secondary">Back to Control Panel</a>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-game="chess">♟️ Chess (Ajedrez)</button>
+      <button class="tab-btn" data-game="checkers">🔴 Damas (Checkers)</button>
+      <button class="tab-btn" data-game="connect4">🟡 Connect 4</button>
+      <button class="tab-btn" data-game="ttt">❌ Tic-Tac-Toe</button>
+    </div>
+
+    <div class="workspace">
+      <div class="card board-wrap">
+        <div class="status-bar">
+          <span id="gameTitle">Chess (Ajedrez)</span>
+          <span id="turnStatus">Your turn</span>
+        </div>
+        <div id="boardContainer" style="width:100%;display:flex;justify-content:center;"></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 10px;color:var(--pink-dark);">Game Controls</h3>
+        <div class="side-row">
+          <label for="difficultySelect">Difficulty</label>
+          <select id="difficultySelect">
+            <option value="casual">Casual</option>
+            <option value="hard" selected>Club President</option>
+          </select>
+        </div>
+        <div class="side-row">
+          <label for="langSelect">Banter Lang</label>
+          <select id="langSelect">
+            <option value="">Auto (Config)</option>
+            <option value="Spanish">Español</option>
+            <option value="English">English</option>
+          </select>
+        </div>
+        <div class="side-row">
+          <label><input type="checkbox" id="banterToggle" checked /> Monika AI Banter</label>
+        </div>
+        <div class="side-row">
+          <label><input type="checkbox" id="voiceToggle" checked /> Speak Banter (TTS)</label>
+        </div>
+        <div style="display:grid;gap:8px;margin-top:12px;">
+          <button class="btn" id="newGameBtn">New Game</button>
+        </div>
+        <div class="score-box">
+          <div class="score-pill"><strong id="scoreYou">0</strong><span>You</span></div>
+          <div class="score-pill"><strong id="scoreMonika">0</strong><span>Monika</span></div>
+        </div>
+        <p id="gameHint" style="font-size:0.82rem;color:var(--muted);margin:12px 0 0;line-height:1.45;"></p>
+      </div>
+    </div>
+
+    <div class="monika-box">
+      <div class="monika-name">Monika</div>
+      <div class="monika-text" id="monikaText">Let's play! Pick a game above and make the first move~</div>
+    </div>
+  </div>
+
+  <script>
+    let currentGame = "chess";
+    let scoreYou = 0;
+    let scoreMonika = 0;
+    let moveCount = 0;
+
+    const boardContainer = document.getElementById("boardContainer");
+    const gameTitleEl = document.getElementById("gameTitle");
+    const turnStatusEl = document.getElementById("turnStatus");
+    const monikaTextEl = document.getElementById("monikaText");
+    const gameHintEl = document.getElementById("gameHint");
+
+    function updateScore(winner) {
+      if (winner === "you") scoreYou++;
+      if (winner === "monika") scoreMonika++;
+      document.getElementById("scoreYou").textContent = scoreYou;
+      document.getElementById("scoreMonika").textContent = scoreMonika;
+    }
+
+    async function monikaReact(game, event, details, force = false) {
+      if (!document.getElementById("banterToggle").checked) return;
+      // Avoid spamming every single routine move; always react on important events or every 2nd move
+      if (!force && event === "move" && moveCount % 2 !== 0) return;
+      try {
+        const res = await fetch("/api/game-comment", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            game,
+            event,
+            details,
+            language: document.getElementById("langSelect").value,
+            speak: document.getElementById("voiceToggle").checked,
+          }),
+        });
+        const data = await res.json();
+        if (data.text) monikaTextEl.textContent = data.text;
+      } catch {}
+    }
+
+    const isHard = () => document.getElementById("difficultySelect").value === "hard";
+
+    /* ============================================================
+       1. CHESS (AJEDREZ) — Full legal moves + Alpha-Beta AI
+    ============================================================ */
+    const CHESS_GLYPHS = {
+      P: "♙", N: "♘", B: "♗", R: "♖", Q: "♕", K: "♔",
+      p: "♟", n: "♞", b: "♝", r: "♜", q: "♛", k: "♚",
+    };
+    const PIECE_VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+    const isWhite = (p) => p && p === p.toUpperCase();
+    const isBlack = (p) => p && p === p.toLowerCase();
+
+    const ChessGame = (() => {
+      let board, turn, selected, legalForSel, lastMove, gameOver;
+
+      function init() {
+        board = [
+          ["r","n","b","q","k","b","n","r"],
+          ["p","p","p","p","p","p","p","p"],
+          [null,null,null,null,null,null,null,null],
+          [null,null,null,null,null,null,null,null],
+          [null,null,null,null,null,null,null,null],
+          [null,null,null,null,null,null,null,null],
+          ["P","P","P","P","P","P","P","P"],
+          ["R","N","B","Q","K","B","N","R"],
+        ];
+        turn = "w";
+        selected = null;
+        legalForSel = [];
+        lastMove = null;
+        gameOver = false;
+        moveCount = 0;
+        gameTitleEl.textContent = "♟️ Chess (Ajedrez) — You (White) vs Monika (Black)";
+        gameHintEl.textContent = "Click a white piece to see its legal moves. Pawns auto-promote to Queen on the last rank.";
+        turnStatusEl.textContent = "Your turn (White)";
+        render();
+      }
+
+      const inBounds = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+
+      function cloneBoard(b) { return b.map((row) => row.slice()); }
+
+      function applyMove(b, m) {
+        const nb = cloneBoard(b);
+        let piece = nb[m.fr][m.fc];
+        nb[m.fr][m.fc] = null;
+        if (piece === "P" && m.tr === 0) piece = "Q";
+        if (piece === "p" && m.tr === 7) piece = "q";
+        nb[m.tr][m.tc] = piece;
+        return nb;
+      }
+
+      function pseudoMoves(b, side) {
+        const moves = [];
+        const own = side === "w" ? isWhite : isBlack;
+        const opp = side === "w" ? isBlack : isWhite;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = b[r][c];
+            if (!own(p)) continue;
+            const t = p.toLowerCase();
+            if (t === "p") {
+              const dir = side === "w" ? -1 : 1;
+              const startRow = side === "w" ? 6 : 1;
+              if (inBounds(r + dir, c) && !b[r + dir][c]) {
+                moves.push({ fr: r, fc: c, tr: r + dir, tc: c });
+                if (r === startRow && !b[r + 2 * dir][c]) {
+                  moves.push({ fr: r, fc: c, tr: r + 2 * dir, tc: c });
+                }
+              }
+              for (const dc of [-1, 1]) {
+                if (inBounds(r + dir, c + dc) && opp(b[r + dir][c + dc])) {
+                  moves.push({ fr: r, fc: c, tr: r + dir, tc: c + dc, cap: b[r + dir][c + dc] });
+                }
+              }
+            } else if (t === "n") {
+              for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+                const nr = r + dr, nc = c + dc;
+                if (inBounds(nr, nc) && !own(b[nr][nc])) {
+                  moves.push({ fr: r, fc: c, tr: nr, tc: nc, cap: b[nr][nc] });
+                }
+              }
+            } else if (t === "k") {
+              for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                  if (!dr && !dc) continue;
+                  const nr = r + dr, nc = c + dc;
+                  if (inBounds(nr, nc) && !own(b[nr][nc])) {
+                    moves.push({ fr: r, fc: c, tr: nr, tc: nc, cap: b[nr][nc] });
+                  }
+                }
+              }
+            } else {
+              const dirs = t === "b" ? [[-1,-1],[-1,1],[1,-1],[1,1]]
+                : t === "r" ? [[-1,0],[1,0],[0,-1],[0,1]]
+                : [[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]];
+              for (const [dr, dc] of dirs) {
+                let nr = r + dr, nc = c + dc;
+                while (inBounds(nr, nc)) {
+                  if (!b[nr][nc]) {
+                    moves.push({ fr: r, fc: c, tr: nr, tc: nc });
+                  } else {
+                    if (opp(b[nr][nc])) moves.push({ fr: r, fc: c, tr: nr, tc: nc, cap: b[nr][nc] });
+                    break;
+                  }
+                  nr += dr; nc += dc;
+                }
+              }
+            }
+          }
+        }
+        return moves;
+      }
+
+      function isInCheck(b, side) {
+        const king = side === "w" ? "K" : "k";
+        let kr = -1, kc = -1;
+        for (let r = 0; r < 8; r++)
+          for (let c = 0; c < 8; c++)
+            if (b[r][c] === king) { kr = r; kc = c; }
+        if (kr === -1) return true;
+        const oppMoves = pseudoMoves(b, side === "w" ? "b" : "w");
+        return oppMoves.some((m) => m.tr === kr && m.tc === kc);
+      }
+
+      function legalMoves(b, side) {
+        return pseudoMoves(b, side).filter((m) => !isInCheck(applyMove(b, m), side));
+      }
+
+      function evaluate(b) {
+        let score = 0;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = b[r][c];
+            if (!p) continue;
+            const centerBonus = (3.5 - Math.abs(3.5 - r)) * 4 + (3.5 - Math.abs(3.5 - c)) * 4;
+            const v = PIECE_VAL[p.toLowerCase()] + (p.toLowerCase() === "k" ? 0 : centerBonus);
+            score += isBlack(p) ? v : -v;
+          }
+        }
+        return score;
+      }
+
+      function minimax(b, depth, alpha, beta, maximizing) {
+        const side = maximizing ? "b" : "w";
+        const moves = legalMoves(b, side);
+        if (moves.length === 0) {
+          if (isInCheck(b, side)) return maximizing ? -99999 - depth : 99999 + depth;
+          return 0;
+        }
+        if (depth === 0) return evaluate(b);
+        // Move ordering: captures first
+        moves.sort((a, z) => (z.cap ? 1 : 0) - (a.cap ? 1 : 0));
+        if (maximizing) {
+          let best = -Infinity;
+          for (const m of moves) {
+            best = Math.max(best, minimax(applyMove(b, m), depth - 1, alpha, beta, false));
+            alpha = Math.max(alpha, best);
+            if (beta <= alpha) break;
+          }
+          return best;
+        } else {
+          let best = Infinity;
+          for (const m of moves) {
+            best = Math.min(best, minimax(applyMove(b, m), depth - 1, alpha, beta, true));
+            beta = Math.min(beta, best);
+            if (beta <= alpha) break;
+          }
+          return best;
+        }
+      }
+
+      function monikaTurn() {
+        const moves = legalMoves(board, "b");
+        if (moves.length === 0) {
+          gameOver = true;
+          const check = isInCheck(board, "b");
+          turnStatusEl.textContent = check ? "Checkmate! You win!" : "Stalemate (Draw)";
+          if (check) {
+            updateScore("you");
+            monikaReact("Chess", "player_won", "The player checkmated Monika!", true);
+          } else {
+            monikaReact("Chess", "draw", "The chess game ended in stalemate.", true);
+          }
+          return;
+        }
+        const depth = isHard() ? 2 : 1;
+        let bestScore = -Infinity;
+        let bestMoves = [];
+        for (const m of moves) {
+          const val = minimax(applyMove(board, m), depth, -Infinity, Infinity, false) + (isHard() ? 0 : (Math.random() - 0.5) * 90);
+          if (val > bestScore) { bestScore = val; bestMoves = [m]; }
+          else if (val === bestScore) bestMoves.push(m);
+        }
+        const chosen = bestMoves[Math.floor(Math.random() * bestMoves.length)];
+        const captured = board[chosen.tr][chosen.tc];
+        board = applyMove(board, chosen);
+        lastMove = chosen;
+        turn = "w";
+        moveCount++;
+        render();
+
+        const playerMoves = legalMoves(board, "w");
+        if (playerMoves.length === 0) {
+          gameOver = true;
+          const check = isInCheck(board, "w");
+          turnStatusEl.textContent = check ? "Checkmate! Monika wins!" : "Stalemate (Draw)";
+          if (check) {
+            updateScore("monika");
+            monikaReact("Chess", "monika_won", "Monika checkmated the player!", true);
+          } else {
+            monikaReact("Chess", "draw", "Stalemate draw.", true);
+          }
+          return;
+        }
+        const checkPlayer = isInCheck(board, "w");
+        turnStatusEl.textContent = checkPlayer ? "Check! Your turn (White)" : "Your turn (White)";
+        if (checkPlayer) {
+          monikaReact("Chess", "check", "Monika just put the player's King in check!", true);
+        } else if (captured) {
+          monikaReact("Chess", "capture", `Monika captured the player's piece (${captured}).`, true);
+        } else {
+          monikaReact("Chess", "move", "Monika just made a chess move.");
+        }
+      }
+
+      function onSquareClick(r, c) {
+        if (gameOver || turn !== "w") return;
+        const match = legalForSel.find((m) => m.tr === r && m.tc === c);
+        if (match) {
+          const captured = board[r][c];
+          board = applyMove(board, match);
+          lastMove = match;
+          selected = null;
+          legalForSel = [];
+          turn = "b";
+          render();
+          turnStatusEl.textContent = "Monika is thinking...";
+          if (captured) {
+            monikaReact("Chess", "player_capture", `The player captured Monika's piece (${captured})!`, false);
+          }
+          setTimeout(monikaTurn, 260);
+          return;
+        }
+        if (isWhite(board[r][c])) {
+          selected = { r, c };
+          legalForSel = legalMoves(board, "w").filter((m) => m.fr === r && m.fc === c);
+        } else {
+          selected = null;
+          legalForSel = [];
+        }
+        render();
+      }
+
+      function render() {
+        const el = document.createElement("div");
+        el.className = "board-8x8";
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const sq = document.createElement("div");
+            sq.className = `sq ${(r + c) % 2 === 0 ? "light" : "dark"}`;
+            if (selected && selected.r === r && selected.c === c) sq.classList.add("selected");
+            if (lastMove && ((lastMove.fr === r && lastMove.fc === c) || (lastMove.tr === r && lastMove.tc === c))) {
+              sq.classList.add("last-move");
+            }
+            if (legalForSel.some((m) => m.tr === r && m.tc === c)) {
+              sq.classList.add("legal");
+              if (board[r][c]) sq.classList.add("has-piece");
+            }
+            const p = board[r][c];
+            if (p) {
+              const span = document.createElement("span");
+              span.className = `chess-piece ${isWhite(p) ? "white" : "black"}`;
+              span.textContent = CHESS_GLYPHS[p];
+              sq.appendChild(span);
+            }
+            sq.addEventListener("click", () => onSquareClick(r, c));
+            el.appendChild(sq);
+          }
+        }
+        boardContainer.innerHTML = "";
+        boardContainer.appendChild(el);
+      }
+
+      return { init };
+    })();
+
+    /* ============================================================
+       2. CHECKERS (DAMAS) — Mandatory jumps, multi-jumps, Kings
+    ============================================================ */
+    const CheckersGame = (() => {
+      // p = player, P = player king, m = monika, M = monika king
+      let board, turn, selected, legalMovesList, forcedPiece, lastMove, gameOver;
+
+      const isP = (v) => v === "p" || v === "P";
+      const isM = (v) => v === "m" || v === "M";
+      const inB = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+      const clone = (b) => b.map((r) => r.slice());
+
+      function init() {
+        board = Array.from({ length: 8 }, () => Array(8).fill(null));
+        for (let r = 0; r < 3; r++)
+          for (let c = 0; c < 8; c++)
+            if ((r + c) % 2 === 1) board[r][c] = "m";
+        for (let r = 5; r < 8; r++)
+          for (let c = 0; c < 8; c++)
+            if ((r + c) % 2 === 1) board[r][c] = "p";
+        turn = "p";
+        selected = null;
+        forcedPiece = null;
+        lastMove = null;
+        gameOver = false;
+        moveCount = 0;
+        legalMovesList = getMoves(board, "p");
+        gameTitleEl.textContent = "🔴 Damas (Checkers) — You (Pink) vs Monika (Dark)";
+        gameHintEl.textContent = "Captures are mandatory! Multi-jumps continue automatically. Reach the far row to crown a King (★).";
+        turnStatusEl.textContent = "Your turn (Pink)";
+        render();
+      }
+
+      function pieceDirs(v) {
+        if (v === "p") return [[-1,-1],[-1,1]];
+        if (v === "m") return [[1,-1],[1,1]];
+        return [[-1,-1],[-1,1],[1,-1],[1,1]];
+      }
+
+      function getJumpsFrom(b, r, c) {
+        const v = b[r][c];
+        if (!v) return [];
+        const opp = isP(v) ? isM : isP;
+        const jumps = [];
+        for (const [dr, dc] of pieceDirs(v)) {
+          const mr = r + dr, mc = c + dc, tr = r + 2 * dr, tc = c + 2 * dc;
+          if (inB(tr, tc) && opp(b[mr][mc]) && !b[tr][tc]) {
+            jumps.push({ fr: r, fc: c, tr, tc, cr: mr, cc: mc, isJump: true });
+          }
+        }
+        return jumps;
+      }
+
+      function getMoves(b, side, onlyPiece = null) {
+        const own = side === "p" ? isP : isM;
+        let jumps = [];
+        let steps = [];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (onlyPiece && (onlyPiece.r !== r || onlyPiece.c !== c)) continue;
+            const v = b[r][c];
+            if (!own(v)) continue;
+            jumps.push(...getJumpsFrom(b, r, c));
+            if (jumps.length === 0) {
+              for (const [dr, dc] of pieceDirs(v)) {
+                const tr = r + dr, tc = c + dc;
+                if (inB(tr, tc) && !b[tr][tc]) {
+                  steps.push({ fr: r, fc: c, tr, tc, isJump: false });
+                }
+              }
+            }
+          }
+        }
+        return jumps.length > 0 ? jumps : steps;
+      }
+
+      function apply(b, m) {
+        const nb = clone(b);
+        let v = nb[m.fr][m.fc];
+        nb[m.fr][m.fc] = null;
+        if (m.isJump) nb[m.cr][m.cc] = null;
+        if (v === "p" && m.tr === 0) v = "P";
+        if (v === "m" && m.tr === 7) v = "M";
+        nb[m.tr][m.tc] = v;
+        return nb;
+      }
+
+      function evalBoard(b) {
+        let s = 0;
+        for (let r = 0; r < 8; r++)
+          for (let c = 0; c < 8; c++) {
+            const v = b[r][c];
+            if (v === "m") s += 100 + r * 4;
+            else if (v === "M") s += 175;
+            else if (v === "p") s -= 100 + (7 - r) * 4;
+            else if (v === "P") s -= 175;
+          }
+        return s;
+      }
+
+      function minimax(b, depth, alpha, beta, maxing) {
+        const side = maxing ? "m" : "p";
+        const moves = getMoves(b, side);
+        if (moves.length === 0) return maxing ? -9999 : 9999;
+        if (depth === 0) return evalBoard(b);
+        if (maxing) {
+          let best = -Infinity;
+          for (const m of moves) {
+            best = Math.max(best, minimax(apply(b, m), depth - 1, alpha, beta, false));
+            alpha = Math.max(alpha, best);
+            if (beta <= alpha) break;
+          }
+          return best;
+        } else {
+          let best = Infinity;
+          for (const m of moves) {
+            best = Math.min(best, minimax(apply(b, m), depth - 1, alpha, beta, true));
+            beta = Math.min(beta, best);
+            if (beta <= alpha) break;
+          }
+          return best;
+        }
+      }
+
+      function monikaTurn(chainPiece = null) {
+        const moves = getMoves(board, "m", chainPiece);
+        if (moves.length === 0) {
+          if (!chainPiece) {
+            gameOver = true;
+            turnStatusEl.textContent = "You win Damas!";
+            updateScore("you");
+            monikaReact("Damas (Checkers)", "player_won", "The player beat Monika at Damas!", true);
+          }
+          return;
+        }
+        const depth = isHard() ? 4 : 2;
+        let bestVal = -Infinity, best = [];
+        for (const m of moves) {
+          const v = minimax(apply(board, m), depth, -Infinity, Infinity, false) + (isHard() ? 0 : (Math.random() - 0.5) * 40);
+          if (v > bestVal) { bestVal = v; best = [m]; }
+          else if (v === bestVal) best.push(m);
+        }
+        const chosen = best[Math.floor(Math.random() * best.length)];
+        const wasKing = board[chosen.fr][chosen.fc] === "M";
+        board = apply(board, chosen);
+        lastMove = chosen;
+        const crowned = !wasKing && board[chosen.tr][chosen.tc] === "M";
+        render();
+
+        if (chosen.isJump && !crowned && getJumpsFrom(board, chosen.tr, chosen.tc).length > 0) {
+          setTimeout(() => monikaTurn({ r: chosen.tr, c: chosen.tc }), 320);
+          return;
+        }
+
+        turn = "p";
+        moveCount++;
+        legalMovesList = getMoves(board, "p");
+        if (legalMovesList.length === 0) {
+          gameOver = true;
+          turnStatusEl.textContent = "Monika wins Damas!";
+          updateScore("monika");
+          monikaReact("Damas (Checkers)", "monika_won", "Monika won the Damas match!", true);
+          return;
+        }
+        turnStatusEl.textContent = legalMovesList[0].isJump ? "Your turn — Capture available!" : "Your turn (Pink)";
+        if (crowned) monikaReact("Damas (Checkers)", "king", "Monika just crowned a King!", true);
+        else if (chosen.isJump) monikaReact("Damas (Checkers)", "capture", "Monika jumped and captured one of the player's pieces!", true);
+        else monikaReact("Damas (Checkers)", "move", "Monika moved a piece in Damas.");
+      }
+
+      function onClick(r, c) {
+        if (gameOver || turn !== "p") return;
+        const move = selected ? legalMovesList.find((m) => m.fr === selected.r && m.fc === selected.c && m.tr === r && m.tc === c) : null;
+        if (move) {
+          const wasKing = board[move.fr][move.fc] === "P";
+          board = apply(board, move);
+          lastMove = move;
+          const crowned = !wasKing && board[move.tr][move.tc] === "P";
+          if (move.isJump && !crowned) {
+            const more = getJumpsFrom(board, move.tr, move.tc);
+            if (more.length > 0) {
+              forcedPiece = { r: move.tr, c: move.tc };
+              selected = forcedPiece;
+              legalMovesList = more;
+              turnStatusEl.textContent = "Multi-jump! Keep jumping!";
+              render();
+              return;
+            }
+          }
+          forcedPiece = null;
+          selected = null;
+          turn = "m";
+          turnStatusEl.textContent = "Monika is thinking...";
+          render();
+          setTimeout(() => monikaTurn(null), 280);
+          return;
+        }
+        if (isP(board[r][c]) && (!forcedPiece || (forcedPiece.r === r && forcedPiece.c === c))) {
+          if (legalMovesList.some((m) => m.fr === r && m.fc === c)) {
+            selected = { r, c };
+            render();
+          }
+        }
+      }
+
+      function render() {
+        const el = document.createElement("div");
+        el.className = "board-8x8";
+        const targets = selected ? legalMovesList.filter((m) => m.fr === selected.r && m.fc === selected.c) : [];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const sq = document.createElement("div");
+            sq.className = `sq ${(r + c) % 2 === 0 ? "light" : "dark"}`;
+            if (selected && selected.r === r && selected.c === c) sq.classList.add("selected");
+            if (lastMove && ((lastMove.fr === r && lastMove.fc === c) || (lastMove.tr === r && lastMove.tc === c))) sq.classList.add("last-move");
+            if (targets.some((m) => m.tr === r && m.tc === c)) sq.classList.add("legal");
+            const v = board[r][c];
+            if (v) {
+              const disc = document.createElement("div");
+              disc.className = `checker ${isP(v) ? "player" : "monika"}`;
+              if (v === "P" || v === "M") disc.textContent = "★";
+              sq.appendChild(disc);
+            }
+            sq.addEventListener("click", () => onClick(r, c));
+            el.appendChild(sq);
+          }
+        }
+        boardContainer.innerHTML = "";
+        boardContainer.appendChild(el);
+      }
+
+      return { init };
+    })();
+
+    /* ============================================================
+       3. CONNECT 4 (CONECTA 4)
+    ============================================================ */
+    const Connect4Game = (() => {
+      const ROWS = 6, COLS = 7;
+      let board, turn, gameOver, winCells;
+
+      function init() {
+        board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+        turn = 1;
+        gameOver = false;
+        winCells = [];
+        moveCount = 0;
+        gameTitleEl.textContent = "🟡 Connect 4 — You (Yellow) vs Monika (Rose)";
+        gameHintEl.textContent = "Click any column to drop your disc. Connect 4 in a row horizontally, vertically, or diagonally!";
+        turnStatusEl.textContent = "Your turn (Yellow)";
+        render();
+      }
+
+      function dropRow(b, col) {
+        for (let r = ROWS - 1; r >= 0; r--) if (b[r][col] === 0) return r;
+        return -1;
+      }
+
+      function checkWin(b, p) {
+        const dirs = [[0,1],[1,0],[1,1],[1,-1]];
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if (b[r][c] !== p) continue;
+            for (const [dr, dc] of dirs) {
+              const cells = [[r, c]];
+              for (let k = 1; k < 4; k++) {
+                const nr = r + dr * k, nc = c + dc * k;
+                if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && b[nr][nc] === p) cells.push([nr, nc]);
+              }
+              if (cells.length === 4) return cells;
+            }
+          }
+        }
+        return null;
+      }
+
+      function evalC4(b) {
+        let score = 0;
+        for (let r = 0; r < ROWS; r++) if (b[r][3] === 2) score += 6;
+        const scoreWin4 = (arr) => {
+          const m = arr.filter((x) => x === 2).length;
+          const u = arr.filter((x) => x === 1).length;
+          if (m === 3 && u === 0) return 15;
+          if (m === 2 && u === 0) return 4;
+          if (u === 3 && m === 0) return -18;
+          return 0;
+        };
+        for (let r = 0; r < ROWS; r++)
+          for (let c = 0; c < COLS - 3; c++)
+            score += scoreWin4([b[r][c], b[r][c+1], b[r][c+2], b[r][c+3]]);
+        for (let c = 0; c < COLS; c++)
+          for (let r = 0; r < ROWS - 3; r++)
+            score += scoreWin4([b[r][c], b[r+1][c], b[r+2][c], b[r+3][c]]);
+        return score;
+      }
+
+      function minimax(b, depth, alpha, beta, maxing) {
+        if (checkWin(b, 2)) return 10000 + depth;
+        if (checkWin(b, 1)) return -10000 - depth;
+        const cols = [3,2,4,1,5,0,6].filter((c) => dropRow(b, c) !== -1);
+        if (cols.length === 0) return 0;
+        if (depth === 0) return evalC4(b);
+        if (maxing) {
+          let best = -Infinity;
+          for (const c of cols) {
+            const r = dropRow(b, c);
+            b[r][c] = 2;
+            best = Math.max(best, minimax(b, depth - 1, alpha, beta, false));
+            b[r][c] = 0;
+            alpha = Math.max(alpha, best);
+            if (beta <= alpha) break;
+          }
+          return best;
+        } else {
+          let best = Infinity;
+          for (const c of cols) {
+            const r = dropRow(b, c);
+            b[r][c] = 1;
+            best = Math.min(best, minimax(b, depth - 1, alpha, beta, true));
+            b[r][c] = 0;
+            beta = Math.min(beta, best);
+            if (beta <= alpha) break;
+          }
+          return best;
+        }
+      }
+
+      function monikaMove() {
+        const cols = [3,2,4,1,5,0,6].filter((c) => dropRow(board, c) !== -1);
+        if (cols.length === 0) return;
+        const depth = isHard() ? 4 : 2;
+        let bestVal = -Infinity, bestCol = cols[0];
+        for (const c of cols) {
+          const r = dropRow(board, c);
+          board[r][c] = 2;
+          const v = minimax(board, depth, -Infinity, Infinity, false) + (isHard() ? 0 : (Math.random() - 0.5) * 20);
+          board[r][c] = 0;
+          if (v > bestVal) { bestVal = v; bestCol = c; }
+        }
+        const r = dropRow(board, bestCol);
+        board[r][bestCol] = 2;
+        moveCount++;
+        const w = checkWin(board, 2);
+        if (w) {
+          winCells = w;
+          gameOver = true;
+          turnStatusEl.textContent = "Monika wins Connect 4!";
+          updateScore("monika");
+          render();
+          monikaReact("Connect 4", "monika_won", "Monika got 4 in a row and won!", true);
+          return;
+        }
+        if ([0,1,2,3,4,5,6].every((c) => dropRow(board, c) === -1)) {
+          gameOver = true;
+          turnStatusEl.textContent = "Draw!";
+          render();
+          monikaReact("Connect 4", "draw", "The Connect 4 board is full — it's a draw!", true);
+          return;
+        }
+        turn = 1;
+        turnStatusEl.textContent = "Your turn (Yellow)";
+        render();
+        monikaReact("Connect 4", "move", `Monika dropped a piece in column ${bestCol + 1}.`);
+      }
+
+      function onColClick(c) {
+        if (gameOver || turn !== 1) return;
+        const r = dropRow(board, c);
+        if (r === -1) return;
+        board[r][c] = 1;
+        const w = checkWin(board, 1);
+        if (w) {
+          winCells = w;
+          gameOver = true;
+          turnStatusEl.textContent = "You win Connect 4!";
+          updateScore("you");
+          render();
+          monikaReact("Connect 4", "player_won", "The player connected 4 and beat Monika!", true);
+          return;
+        }
+        if ([0,1,2,3,4,5,6].every((col) => dropRow(board, col) === -1)) {
+          gameOver = true;
+          turnStatusEl.textContent = "Draw!";
+          render();
+          return;
+        }
+        turn = 2;
+        turnStatusEl.textContent = "Monika is thinking...";
+        render();
+        setTimeout(monikaMove, 260);
+      }
+
+      function render() {
+        const el = document.createElement("div");
+        el.className = "c4-board";
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const cell = document.createElement("div");
+            cell.className = "c4-cell";
+            if (board[r][c] === 1) cell.classList.add("p1");
+            if (board[r][c] === 2) cell.classList.add("p2");
+            if (winCells.some(([wr, wc]) => wr === r && wc === c)) cell.classList.add("win");
+            cell.addEventListener("click", () => onColClick(c));
+            el.appendChild(cell);
+          }
+        }
+        boardContainer.innerHTML = "";
+        boardContainer.appendChild(el);
+      }
+
+      return { init };
+    })();
+
+    /* ============================================================
+       4. TIC-TAC-TOE (TA-TE-TI)
+    ============================================================ */
+    const TTTGame = (() => {
+      const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+      let board, gameOver, winLine;
+
+      function init() {
+        board = Array(9).fill("");
+        gameOver = false;
+        winLine = [];
+        moveCount = 0;
+        gameTitleEl.textContent = "❌ Tic-Tac-Toe (Ta-Te-Ti) — You (X) vs Monika (O)";
+        gameHintEl.textContent = "Classic 3x3! On Club President difficulty, Monika plays perfectly.";
+        turnStatusEl.textContent = "Your turn (X)";
+        render();
+      }
+
+      function winner(b) {
+        for (const l of LINES) {
+          if (b[l[0]] && b[l[0]] === b[l[1]] && b[l[1]] === b[l[2]]) return { w: b[l[0]], line: l };
+        }
+        if (b.every(Boolean)) return { w: "draw", line: [] };
+        return null;
+      }
+
+      function minimax(b, isMax) {
+        const res = winner(b);
+        if (res) return res.w === "O" ? 10 : res.w === "X" ? -10 : 0;
+        let best = isMax ? -Infinity : Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (b[i]) continue;
+          b[i] = isMax ? "O" : "X";
+          const v = minimax(b, !isMax);
+          b[i] = "";
+          best = isMax ? Math.max(best, v) : Math.min(best, v);
+        }
+        return best;
+      }
+
+      function monikaMove() {
+        const empty = board.map((v, i) => (v ? -1 : i)).filter((i) => i !== -1);
+        if (!empty.length) return;
+        let pick;
+        if (!isHard() && Math.random() < 0.45) {
+          pick = empty[Math.floor(Math.random() * empty.length)];
+        } else {
+          let best = -Infinity;
+          for (const i of empty) {
+            board[i] = "O";
+            const v = minimax(board, false);
+            board[i] = "";
+            if (v > best) { best = v; pick = i; }
+          }
+        }
+        board[pick] = "O";
+        moveCount++;
+        const res = winner(board);
+        if (res) {
+          gameOver = true;
+          winLine = res.line;
+          if (res.w === "O") {
+            turnStatusEl.textContent = "Monika wins!";
+            updateScore("monika");
+            monikaReact("Tic-Tac-Toe", "monika_won", "Monika won Tic-Tac-Toe!", true);
+          } else {
+            turnStatusEl.textContent = "It's a draw!";
+            monikaReact("Tic-Tac-Toe", "draw", "Tic-Tac-Toe ended in a tie.", true);
+          }
+        } else {
+          turnStatusEl.textContent = "Your turn (X)";
+        }
+        render();
+      }
+
+      function onCell(i) {
+        if (gameOver || board[i]) return;
+        board[i] = "X";
+        const res = winner(board);
+        if (res) {
+          gameOver = true;
+          winLine = res.line;
+          if (res.w === "X") {
+            turnStatusEl.textContent = "You win!";
+            updateScore("you");
+            monikaReact("Tic-Tac-Toe", "player_won", "The player beat Monika at Tic-Tac-Toe!", true);
+          } else {
+            turnStatusEl.textContent = "It's a draw!";
+            monikaReact("Tic-Tac-Toe", "draw", "Tic-Tac-Toe ended in a tie.", true);
+          }
+          render();
+          return;
+        }
+        turnStatusEl.textContent = "Monika is thinking...";
+        render();
+        setTimeout(monikaMove, 220);
+      }
+
+      function render() {
+        const el = document.createElement("div");
+        el.className = "ttt-board";
+        board.forEach((v, i) => {
+          const cell = document.createElement("div");
+          cell.className = "ttt-cell" + (winLine.includes(i) ? " win" : "");
+          cell.textContent = v;
+          cell.addEventListener("click", () => onCell(i));
+          el.appendChild(cell);
+        });
+        boardContainer.innerHTML = "";
+        boardContainer.appendChild(el);
+      }
+
+      return { init };
+    })();
+
+    const GAMES = { chess: ChessGame, checkers: CheckersGame, connect4: Connect4Game, ttt: TTTGame };
+
+    function startGame(name) {
+      currentGame = name;
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.game === name));
+      GAMES[name].init();
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => startGame(btn.dataset.game));
+    });
+    document.getElementById("newGameBtn").addEventListener("click", () => startGame(currentGame));
+
+    startGame("chess");
+  </script>
+</body>
+</html>

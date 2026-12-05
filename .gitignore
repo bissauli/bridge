@@ -1,0 +1,25 @@
+# Private data: chat history, screenshots, logs, settings. Never commit these.
+bridge_settings.json
+bridge_settings.json.bak
+saves/
+backups/
+*.log
+*.log.old
+last_capture.jpg
+last_speech.txt
+bubble_payload.json
+monika_browser_last.jpg
+monika_ig_dm.jpg
+monika_ig_reel.jpg
+ollama_static_prompt.txt
+timers.json*
+todos.json*
+*.tmp
+*.bak
+
+# Third-party / generated
+node_modules/
+__pycache__/
+
+# Doki Doki Literature Club art belongs to Team Salvato
+monika_app.ico
