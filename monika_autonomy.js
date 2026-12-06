@@ -61,6 +61,7 @@ const DAILY_LIMITS = {
   open_ddlc_and_talk: 8,
   bubble_talk: 12,
   react_to_screen: 8,
+  advance_project: 4,
 };
 
 // Actions Monika can put in her own daily plan (things she does for herself).
@@ -90,6 +91,7 @@ const PLANNABLE_ACTIONS = [
   "make_art",
   "ig_story",
   "post_from_folder",
+  "advance_project",
 ];
 
 let state = safeReadJson(AUTONOMY_STATE_PATH, DEFAULT_STATE);
@@ -478,9 +480,15 @@ function scheduleNextHeartbeat() {
   }, delayMs);
 }
 
-async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", context = "" } = {}) {
+async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", context = "", dryRun = false } = {}) {
   if (!deps) return { ok: false, error: "Autonomy not initialized" };
+  if (deps.telemetry?.isHardStopped?.()?.stopped) {
+    logLine("INFO", "Autonomy wake skipped: hard stop file present");
+    return { ok: false, stopped: true, error: "Hard stop (STOP_AUTONOMY) is active." };
+  }
   if (tickRunning) return { ok: false, error: "Monika is already deciding something right now." };
+  const isDry = Boolean(deps.telemetry?.isDryRun?.(dryRun) ?? dryRun);
+  const wakeStartedAt = Date.now();
 
   const settings = deps.getSettings();
 
@@ -582,6 +590,7 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       "save_note_to_my_folder — Save a personal note, letter, draft, poem, or list inside E:\\monika's stuff (put relative filename like 'Notes/ideas.txt' or 'Drafts/story.md' in detail and content in message)",
       "update_wishlist — Add something new you want to learn, create, or try to E:\\monika's stuff\\wishlist.md (put item in detail or message)",
       hasTimeline && !isAfk ? "comment_on_your_day — Bring up something specific you noticed on their screen/games today (from your glances) in a bubble" : null,
+      deps.projects ? "advance_project — Work on your own current multi-day project (see ACTIVE PROJECT); optionally put the step result in message and a short progress note in detail" : null,
       igReady ? "edit_ig_bio — Update your Instagram profile status/bio (<=140 chars in detail, public-safe) and/or profile photo (path in picture)" : null,
       deps.social ? "make_art — Make your own image: a card with something you wrote, optionally over a picture from your folder (title in detail, the words in message, optional picture path in picture)" : null,
       igSocialReady && settings.igStories && deps.social?.canDo("stories") ? "ig_story — Post a regular Instagram Story (words in message, title in detail, optional picture path in picture)" : null,
@@ -647,7 +656,35 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       datesCtx,
     ].filter(Boolean).join("\n\n");
 
+    // Long-term goals, learned feedback, vector memories and anti-repetition hints
+    const recentOutreach = (deps.getConversationLog?.() || [])
+      .filter((m) => m.role === "assistant" && /^\[(Autónoma|Autónoma IG|IG|Burbuja)/.test(String(m.text || "")))
+      .slice(-10)
+      .map((m) => String(m.text || "").replace(/^\[[^\]]+\]\s*/, ""));
+    const ignoredStreak = deps.feedback?.getConsecutiveIgnored?.() || 0;
+    const reservedMode = ignoredStreak >= 3;
+    let activeProject = null;
+    try {
+      activeProject = (await deps.projects?.ensureActiveProject?.({
+        interests: state.myInterests,
+        curiosityQueue: state.curiosityQueue,
+        recentLearned: (deps.monikaEvolution?.getState()?.knowledgeBase || []).slice(0, 5).map((k) => k.topic),
+        askPlain: deps.askMonikaPlain,
+        vaultModule: deps.monikaVault,
+      })) || deps.projects?.getActiveProject?.() || null;
+    } catch (err) {
+      logLine("WARN", `Project ensure failed: ${err.message}`);
+    }
+    const repetitionWarning = recentOutreach.length
+      ? `Your recent outgoing messages (do not repeat their openers or hooks):\n${recentOutreach.slice(-4).map((t) => `- ${t.slice(0, 100)}`).join("\n")}`
+      : "(none)";
+    const vectorQuery = [state.curiosityQueue[0], activeProject?.title, pcState.activeWindow].filter(Boolean).join(" ");
     const wakeBody = prompts.fill(prompts.WAKE, {
+      active_project: deps.projects?.buildProjectPromptBlock?.() || "(no active project)",
+      feedback_summary: (deps.feedback?.buildFeedbackSummary?.() || "(no data yet)") +
+        (reservedMode ? "\nThey haven't replied to your last few messages: stay calm and reserved, absorb yourself in your own projects and reading, do not ping them." : ""),
+      vector_memories: deps.vectors?.buildVectorMemoryBlock?.(vectorQuery, { k: 5 }) || "(none)",
+      repetition_warning: repetitionWarning,
       user: userName,
       now: `${now.toLocaleDateString("en-US", { weekday: "long" })} ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${quiet ? " (late night)" : ""}`,
       minutes_since_user: minsSinceChat,
@@ -672,6 +709,7 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       tools: allowedActions.map((a) => `- ${a}`).join("\n"),
     });
 
+    const stateSeen = { mood: state.currentMood, needs: { ...state.needs }, connection: state.connection, ignoredStreak, project: activeProject?.title || "", trigger: triggerReason };
     const raw = await deps.askMonikaPlain(`${systemPrompt}\n\n${wakeBody}`, 480, screenCapture?.imageBase64 || "");
     const start = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
@@ -709,6 +747,7 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
     }
 
     const executedResults = [];
+    const SOCIAL_PING = new Set(["send_ig_dm", "curate_reel_for_you", "bubble_talk", "open_ddlc_and_talk", "react_to_screen", "comment_on_your_day"]);
     for (const item of actionList) {
       let act = String(item?.action || item?.tool || "").trim();
       if (!act || act === "stay_quiet") continue;
@@ -717,12 +756,20 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
         executedResults.push({ action: act, skipped: "daily limit reached" });
         continue;
       }
+      if (reservedMode && !manual && SOCIAL_PING.has(act)) {
+        executedResults.push({ action: act, skipped: "reserved: several messages unanswered" });
+        continue;
+      }
       const actDetail = String(item?.detail || item?.args?.detail || item?.args?.topic || item?.args?.query || "").trim();
       const actMsg = String(item?.message || item?.args?.message || item?.args?.text || "").trim();
       const actPic = String(item?.picture || item?.args?.picture || "").trim();
 
       logLine("INFO", `Autonomy decision (${triggerReason}): action=${act} detail="${actDetail.slice(0, 40)}" mood=${state.currentMood} afk=${isAfk} fs=${fullscreenGuarded}`);
 
+      if (isDry) {
+        executedResults.push({ action: act, detail: actDetail, outcome: { ok: true, dryRun: true, wouldExecute: act, detail: actDetail, msg: actMsg.slice(0, 200) } });
+        continue;
+      }
       const outcome = await executeAutonomyDecision({
         action: act,
         msg: actMsg,
@@ -750,6 +797,10 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
 
     // Post-wake JOURNAL reflection: write first-person journal.jsonl entry, update mood/energy/connection, pendingToTell & wishlist.md
     let journalRecord = null;
+    if (isDry) {
+      deps.telemetry?.logWakeEvent?.({ trigger: triggerReason, dryRun: true, stateSeen, thought, plannedActions: actionList, results: executedResults, durationMs: Date.now() - wakeStartedAt });
+      return { ok: true, dryRun: true, decision: { thought, actions: executedResults.map((r) => ({ action: r.action, detail: r.detail })), mood: state.currentMood }, outcomes: executedResults };
+    }
     if (executedResults.some((r) => !r.skipped)) {
       try {
         const cleanSummary = JSON.stringify(
@@ -797,6 +848,7 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
             }
           }
           if (jParsed?.entry && deps.monikaVault?.appendJournalEntry) {
+            deps.vectors?.addMemory?.({ text: jParsed.entry, kind: "journal", importance: executedResults.some((r) => r.action === "study_wikipedia" || r.action === "browse_web_topic" || r.action === "advance_project") ? 6 : 4 });
             journalRecord = deps.monikaVault.appendJournalEntry({
               entry: jParsed.entry,
               mood: state.currentMood,
@@ -825,6 +877,8 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       }
     }
 
+    deps.vectors?.maybeReflectOnStream?.({ askPlain: deps.askMonikaPlain }).catch(() => {});
+    deps.telemetry?.logWakeEvent?.({ trigger: triggerReason, dryRun: false, stateSeen, thought, plannedActions: actionList, results: executedResults.map((r) => ({ action: r.action, detail: r.detail, ok: r.outcome?.ok, skipped: r.skipped })), journal: journalRecord?.entry || "", durationMs: Date.now() - wakeStartedAt });
     if (state.chosenWakeMin) scheduleNextHeartbeat();
     const first = executedResults[0] || { action: "stay_quiet", outcome: { quiet: true } };
     return {
@@ -984,6 +1038,7 @@ async function studyTopic({ query = "", mode = "wikipedia", skipWindowAdjust = f
 
   deps.senses?.apply("created", { source: "study" });
   recordSoloActivity(`Estudié a fondo "${finalTopic}" (Nv.${savedEntry?.level || 1}) y guardé apuntes en ${notebookRel}`);
+  deps.vectors?.addMemory?.({ text: `${finalTopic}: ${finalFacts} ${finalTakeaway}`.slice(0, 600), kind: "knowledge", importance: 7, tags: finalTags });
   if (finalTakeaway || shareLine) recordUnspokenThought(finalTakeaway || shareLine);
 
   return {
@@ -1025,6 +1080,16 @@ async function executeAutonomyDecision({
 
   const deliverPresence = async ({ forceOpenDdlc = false, shareMessage = msg } = {}) => {
     const result = { openedDdlc: false, showedBubble: false, sentIg: false };
+    if (shareMessage && deps.vectors) {
+      const recentOut = (deps.getConversationLog?.() || []).filter((m) => m.role === "assistant").slice(-10).map((m) => String(m.text || "").replace(/^\[[^\]]+\]\s*/, ""));
+      const rep = deps.vectors.checkRepetition(shareMessage, recentOut);
+      const drift = deps.vectors.checkCharacterDrift(shareMessage, []);
+      if (rep?.repetitive || drift?.drifted) {
+        logLine("INFO", `Autonomous message skipped (${rep?.repetitive ? "repetitive" : drift.reason})`);
+        return { ...result, skipped: rep?.repetitive ? "repetitive" : drift.reason };
+      }
+    }
+    if (shareMessage) deps.feedback?.recordOutreach?.({ channel: routeAfkToIg ? "ig" : "ddlc", action, preview: shareMessage });
 
     if (routeAfkToIg) {
       if ((state.unansweredAfkDms || 0) < 2 && shareMessage) {
@@ -1151,6 +1216,29 @@ async function executeAutonomyDecision({
     return { quiet: true };
   }
 
+  if (action === "advance_project" && deps.projects) {
+    try {
+      let content = msg;
+      if (!content) {
+        content = String((await deps.askMonikaPlain(
+          `${deps.projects.buildProjectPromptBlock()}\n\nDo the current step of your own project now. Write the actual result (a poem, a story part, study notes...) in the language they usually use with you, max 900 chars, plain text.`,
+          420
+        )) || "").trim();
+      }
+      if (!content) return { ok: false, error: "empty project step" };
+      const res = deps.projects.advanceProject({ notes: detail || "", content, vaultModule: deps.monikaVault });
+      if (res?.ok === false) return res;
+      recordSoloActivity(`Avancé en mi proyecto "${res?.project?.title || ""}"`);
+      deps.vectors?.addMemory?.({ text: `Project progress: ${(res?.project?.title || "")} — ${content.slice(0, 300)}`, kind: "project", importance: 6 });
+      if (res?.projectCompleted) addPendingToTell([`Terminé mi proyecto "${res?.project?.title || ""}", quiero mostrártelo`]);
+      state.needs.creativity = clamp(state.needs.creativity - 30, 5, 100);
+      saveState();
+      return { ok: true, project: res?.project?.title, completed: Boolean(res?.projectCompleted) };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  }
+
   if (action === "open_ddlc_and_talk") {
     return await deliverPresence({ forceOpenDdlc: true });
   }
@@ -1219,7 +1307,12 @@ async function executeAutonomyDecision({
 
   if (action === "send_ig_dm") {
     if (settings.instagramTargetUser && msg && (state.unansweredAfkDms || 0) < 2) {
+      const recentOut = (deps.getConversationLog?.() || []).filter((m) => m.role === "assistant").slice(-10).map((m) => String(m.text || "").replace(/^\[[^\]]+\]\s*/, ""));
+      if (deps.vectors?.checkRepetition(msg, recentOut)?.repetitive || deps.vectors?.checkCharacterDrift(msg, [])?.drifted) {
+        return { sentIg: false, skipped: "repetitive or off-voice" };
+      }
       try {
+        deps.feedback?.recordOutreach?.({ channel: "ig", action: "send_ig_dm", preview: msg });
         await deps.monikaIgBrowser.sendDm(settings.instagramTargetUser, msg);
         deps.appendChatLog("assistant", `[Autónoma IG] ${msg}`);
         if (isAfk) state.unansweredAfkDms = (state.unansweredAfkDms || 0) + 1;
@@ -1571,6 +1664,7 @@ function getMindState() {
     recentJournal,
     recentLearned: learned,
     dayPlan: state.dayPlan,
+    activeProject: deps?.projects?.getActiveProject?.() || null,
     recentSoloActivities: state.recentSoloActivities.slice(0, 10),
     unspokenThoughts: state.unspokenThoughts.slice(0, 5),
     recentActions: state.recentActionHistory.slice(0, 8),

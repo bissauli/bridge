@@ -20,6 +20,10 @@ const monikaLocalIntents = require("./monika_local_intents");
 const monikaSenses = require("./monika_senses");
 const monikaSocial = require("./monika_social");
 const monikaPrompts = require("./monika_prompts");
+const monikaTelemetry = require("./monika_telemetry");
+const monikaVectors = require("./monika_vectors");
+const monikaProjects = require("./monika_projects");
+const monikaFeedback = require("./monika_feedback");
 const net = require("net");
 const { AsyncLocalStorage } = require("async_hooks");
 
@@ -212,7 +216,7 @@ let geminiCooldownUntil = 0;
 let geminiCooldownReason = "";
 
 function geminiReady() {
-  return internetOnline && Date.now() >= geminiCooldownUntil;
+  return internetOnline && Date.now() >= geminiCooldownUntil && !monikaTelemetry.isBudgetExceeded();
 }
 
 // ---- Internet check ----
@@ -292,6 +296,9 @@ async function callGemini(model, apiKey, payload, timeoutMs) {
     throw e;
   }
   noteGeminiSuccess();
+  try {
+    monikaTelemetry.recordModelUsage({ model, usageMetadata: data?.usageMetadata, promptChars: JSON.stringify(payload).length, replyChars: geminiText(data).length, source: "gemini" });
+  } catch {}
   return data;
 }
 
@@ -669,6 +676,22 @@ function makeDirectMonikaResponse(model, lines, expression = "smile") {
 
 function getActiveToolDeclarations() {
   const decls = [
+    {
+      name: "monika_project",
+      description: "Check, start or advance your own multi-day personal project (a story series, study guide, card series). action: 'status', 'create' (title, why, steps) or 'advance' (notes, content = the actual result of the current step).",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          action: { type: "STRING", description: "status, create or advance." },
+          title: { type: "STRING", description: "Project title (create)." },
+          why: { type: "STRING", description: "Why you want it (create)." },
+          steps: { type: "ARRAY", items: { type: "STRING" }, description: "3-5 sequential steps (create)." },
+          notes: { type: "STRING", description: "Progress note (advance)." },
+          content: { type: "STRING", description: "The work produced for this step (advance)." },
+        },
+        required: ["action"],
+      },
+    },
     {
       name: "monika_remember",
       description: "Save an important long-term memory about the user (a hobby, friend's name, achievement, inside joke, mood, preference, or life detail) so Monika remembers it forever across PC and Instagram.",
@@ -1346,8 +1369,15 @@ async function executeMonikaTool(name, args = {}) {
     if (name === "monika_minecraft_follow") {
       return args.follow ? monikaMinecraft.followPlayer() : monikaMinecraft.stopFollowing();
     }
+    if (name === "monika_project") {
+      const a = String(args.action || "status").toLowerCase();
+      if (a === "create") return monikaProjects.createProject({ title: args.title, why: args.why, steps: args.steps, vaultModule: monikaVault });
+      if (a === "advance") return monikaProjects.advanceProject({ notes: args.notes, content: args.content, vaultModule: monikaVault });
+      return { project: monikaProjects.getActiveProject(), prompt: monikaProjects.buildProjectPromptBlock() };
+    }
     if (name === "monika_remember") {
       const saved = monikaMemory.addFact(args.fact, args.category || "personal");
+      monikaVectors.addMemory({ text: args.fact, kind: "fact", importance: 8 });
       return { ok: true, remembered: saved };
     }
     if (name === "monika_save_moment") {
@@ -1586,6 +1616,9 @@ async function handleInstagramIncoming({ username, text, screenshotBase64 }) {
     monikaEvolution.recordReelFeedback({ what: reelMatch[1], delta: /^\[Reaccionó con /.test(text) ? 2 : 1 });
   }
   appendChatLog("user", `[IG @${username}] ${text}`);
+  try {
+    monikaFeedback.recordUserReply({ channel: "ig", isReaction: /^\[Reaccionó con /.test(text), userText: text, prevAssistantText: lastAssistant?.text || "" });
+  } catch {}
   const recent = conversationLog.slice(-14).map((m) => `${m.role === "assistant" ? "Monika" : "User"}: ${m.text}`).join("\n");
   const memCtx = monikaMemory.buildCompanionContext(prevInteraction, text);
   const evoCtx = monikaEvolution.buildEvolutionPromptBlock(text);
@@ -1594,6 +1627,7 @@ async function handleInstagramIncoming({ username, text, screenshotBase64 }) {
   const systemText = [
     memCtx,
     evoCtx,
+    monikaVectors.buildVectorMemoryBlock(text, { k: 4 }),
     autoCtx,
     monikaRoutine.buildRoutineContext(),
     buildDatesContext(),
@@ -1678,6 +1712,9 @@ async function handleInstagramIncoming({ username, text, screenshotBase64 }) {
   }
   if (reply) {
     appendChatLog("assistant", `[IG] ${reply}`);
+    try {
+      monikaFeedback.appendFinetunePair({ mood: monikaAutonomy.getMindState().mood, context: "", userText: text, assistantText: reply, signal: "engaged_reply" });
+    } catch {}
     maybeTriggerReflection();
   }
   return reply;
@@ -1690,6 +1727,7 @@ async function handleBubbleReply(userText) {
   monikaAutonomy.onUserInteraction("bubble");
   feelMessage(clean, "bubble");
   appendChatLog("user", `[Burbuja] ${clean}`);
+  try { monikaFeedback.recordUserReply({ channel: "ddlc", userText: clean }); } catch {}
   const prevInteraction = monikaMemory.touchInteraction();
   const screenCapture = settings.visionEnabled ? await captureScreen() : null;
   const recent = conversationLog
@@ -1840,6 +1878,8 @@ function buildGeminiPayload(body, screenCapture) {
   const latestUserText = [...contents].reverse().find((c) => c.role === "user")?.parts?.[0]?.text || "";
   systemTexts.push(monikaMemory.buildCompanionContext(prevInteraction, latestUserText));
   systemTexts.push(monikaEvolution.buildEvolutionPromptBlock(latestUserText));
+  const vecBlock = monikaVectors.buildVectorMemoryBlock(latestUserText, { k: 4 });
+  if (vecBlock) systemTexts.push(vecBlock);
   systemTexts.push(monikaAutonomy.buildAutonomyContext());
   const routineCtx = monikaRoutine.buildRoutineContext();
   if (routineCtx) systemTexts.push(routineCtx);
@@ -2427,8 +2467,17 @@ async function handleRequest(req, res) {
   }
 
   // Monika Autonomy & Desktop Presence API
+  if (req.method === "GET" && url.pathname === "/api/observability") {
+    return sendJson(res, 200, {
+      ...monikaTelemetry.getObservabilitySummary(),
+      feedback: monikaFeedback.buildFeedbackSummary(),
+      consecutiveIgnored: monikaFeedback.getConsecutiveIgnored(),
+      activeProject: monikaProjects.getActiveProject(),
+    });
+  }
   if (req.method === "POST" && url.pathname === "/api/autonomy/trigger") {
-    const out = await monikaAutonomy.runAutonomyTick({ manual: true, triggerReason: "manual_panel" });
+    const body = await readJsonBody(req).catch(() => ({}));
+    const out = await monikaAutonomy.runAutonomyTick({ manual: true, triggerReason: "manual_panel", dryRun: Boolean(body.dryRun) });
     return sendJson(res, 200, out);
   }
   if (req.method === "POST" && url.pathname === "/api/autonomy/reply") {
@@ -2694,6 +2743,7 @@ async function handleRequest(req, res) {
   monikaAutonomy.onUserInteraction("ddlc");
   if (lastUserText) appendChatLog("user", lastUserText);
   if (lastUserText) feelMessage(lastUserText, "chat");
+  if (lastUserText) { try { monikaFeedback.recordUserReply({ channel: "ddlc", userText: lastUserText }); } catch {} }
   // The screenshot is taken lazily: Gemini always gets it (when vision is on); the local model only when
   // they ask about their screen, since encoding an image costs gemma several seconds per reply.
   let screenPromise = null;
@@ -3309,6 +3359,10 @@ server.listen(PORT, HOST, () => {
     monikaEvolution,
     monikaVault,
     monikaRoutine,
+    telemetry: monikaTelemetry,
+    vectors: monikaVectors,
+    projects: monikaProjects,
+    feedback: monikaFeedback,
   });
 
   // Timers set before the last shutdown/reboot come back (missed ones fire now, flagged late).

@@ -2,7 +2,27 @@
 const SEEN_MS = 7000;
 const QUEUE_TTL_MS = 20 * 60000;
 // Game expression codes for Monika's sprite.
-const FACE = { warm: "j", playful: "k", bored: "c", missing_you: "e", curious: "f", creative: "b", cozy: "q", philosophical: "h", sleepy: "q", affectionate: "j" };
+const FACE = {
+  warm: "j",
+  playful: "k",
+  bored: "c",
+  missing_you: "e",
+  curious: "f",
+  creative: "b",
+  cozy: "q",
+  philosophical: "h",
+  sleepy: "q",
+  affectionate: "j",
+  reserved: "c",
+  focused: "f",
+  proud: "b",
+  excited: "k",
+  inspired: "b",
+  teasing: "l",
+  calm: "q",
+  tender: "e",
+  thoughtful: "h",
+};
 let lastSeen = 0;
 let queue = [];
 
@@ -32,7 +52,8 @@ function deliver({ message, mood = "warm", queueIfClosed = false }) {
   const lines = splitLines(message);
   if (!lines.length) return false;
   pruneExpired();
-  queue.push({ expression: FACE[mood] || "a", lines, queuedAt: Date.now() });
+  const key = String(mood || "warm").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  queue.push({ expression: FACE[key] || "a", lines, queuedAt: Date.now() });
   queue = queue.slice(-5);
   return true;
 }
@@ -61,6 +82,10 @@ function dayLines(mind, today) {
   const out = [];
   const mins = Math.round(today?.activeMin || 0);
   if (mins) out.push(`Hoy estuviste ${mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`} en la PC.`);
+  const projectTitle = String(mind?.activeProject?.title || "").trim();
+  if (projectTitle) {
+    out.push(...splitLines(`Proyecto actual: ${projectTitle}.`.replace(/\.\.$/, ".")));
+  }
   for (const i of mind?.dayPlan?.items || []) {
     out.push(...splitLines(`${i.done ? "Ya hice" : "Quiero hacer"}: ${i.why || i.detail || i.action}.`));
   }
@@ -71,4 +96,4 @@ function dayLines(mind, today) {
   return out.length ? out : ["Todavía no tengo nada para contarte de hoy."];
 }
 
-module.exports = { deliver, poll, connected, splitLines, diaryLines, dayLines };
+module.exports = { deliver, poll, connected, splitLines, diaryLines, dayLines, FACE };

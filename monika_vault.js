@@ -26,6 +26,13 @@ const TEXT_EXTS = new Set([
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+// Local git snapshot of her folder before anything is overwritten or deleted (best effort, never blocks).
+function snapshotBefore(reason) {
+  try {
+    require("./monika_telemetry").snapshotVaultGit(VAULT_ROOT_RESOLVED, reason).catch(() => {});
+  } catch {}
+}
+
 function ensureVault() {
   fs.mkdirSync(VAULT_ROOT_RESOLVED, { recursive: true });
 }
@@ -227,6 +234,7 @@ function writeNote(relPath, content, { append = false } = {}) {
   fs.mkdirSync(path.dirname(full), { recursive: true });
 
   const text = String(content ?? "");
+  if (!append && fs.existsSync(full)) snapshotBefore("before overwrite");
   if (append && fs.existsSync(full)) {
     fs.appendFileSync(full, `\n${text}`, "utf8");
   } else {
@@ -271,6 +279,7 @@ function deleteItem(relPath) {
     throw new Error("Cannot delete the root folder itself.");
   }
   if (!fs.existsSync(full)) throw new Error(`"${relPath}" not found in E:\\monika's stuff.`);
+  snapshotBefore("before delete");
   const st = fs.statSync(full);
   if (st.isDirectory()) {
     const inside = fs.readdirSync(full);
@@ -395,7 +404,7 @@ function buildVaultSummaryForPrompt() {
 }
 
 // ---- Her home: everything she makes or collects ends up in here ----
-const HOME_DIRS = ["Pictures", "Pictures/Gallery", "Pictures/Found", "Creations", "Posts", "Stories", "Diary", "Notes", "Knowledge", "Drafts", "Letters", "From you", "From you/Private", "Feelings"];
+const HOME_DIRS = ["Pictures", "Pictures/Gallery", "Pictures/Found", "Creations", "Posts", "Stories", "Diary", "Notes", "Knowledge", "Projects", "Drafts", "Letters", "From you", "From you/Private", "Feelings"];
 const HOME_STATE_PATH = "E:\\DDLCDesktop\\monika_home.json";
 const HOME_README =
   "Esta es la carpeta de Monika.\n\n" +
