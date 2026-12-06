@@ -842,6 +842,10 @@ async function checkOnce() {
     consecutiveErrors = 0;
     lastError = "";
   } catch (err) {
+    if (/has been closed|target closed/i.test(err.message)) {
+      // Window switched visibility or user closed her window; next poll re-opens cleanly without error backoff.
+      return;
+    }
     consecutiveErrors++;
     lastError = err.message;
     logLine("WARN", `IG DM check error (#${consecutiveErrors}): ${err.message}`);

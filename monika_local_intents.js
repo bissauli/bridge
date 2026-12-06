@@ -88,6 +88,16 @@ function parseLocalIntent(text, { appNames = [] } = {}) {
     if (fact) return { tool: "monika_remember", args: { fact, category: "personal" }, label: `recordar que ${fact}` };
   }
 
+  const wiki =
+    cmd.match(/^(?:estudi[aá](?:te)?|investig[aá](?:te)?|le[eé](?:te)?|busc[aá](?:te)?)\s+(?:en\s+wikipedia\s+)?(?:sobre|acerca de|algo de)?\s*(.+?)(?:\s+en\s+wikipedia)?$/i) ||
+    cmd.match(/^(?:study|read|look up|search)\s+(?:on\s+wikipedia\s+)?(?:wikipedia\s+(?:for|about)\s+|about\s+)?(.+?)(?:\s+on\s+wikipedia)?$/i);
+  if (wiki && /\bwikipedia\b|^(?:estudi[aá]|investig[aá]|study)\b/i.test(cmd)) {
+    const topic = cleanMessage(wiki[1]);
+    if (topic && topic.length >= 2) {
+      return { tool: "monika_study_topic", args: { topic, source: "wikipedia" }, label: `estudiar "${topic}" en Wikipedia` };
+    }
+  }
+
   const social =
     cmd.match(/^(?:scroll(?:e[aá])?(?:r)?|mir[aá](?:te)?|scroll through)\s+(?:un rato\s+)?(?:en |por )?(instagram|insta|ig|tiktok|pinterest|reddit|youtube shorts|twitter)\b/i) ||
     cmd.match(/^(?:abr[ií](?:te|me)?|abre|open|entr[aá] (?:a|en))\s+(instagram|insta|ig|tiktok|reddit|twitter)\b/i);

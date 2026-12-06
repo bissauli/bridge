@@ -24,12 +24,29 @@ function getMemory() {
   return load();
 }
 
+function normFactKey(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function tokenizeQuery(str) {
+  return new Set(
+    normFactKey(str)
+      .split(" ")
+      .filter((w) => w.length >= 3)
+  );
+}
+
 function addFact(text, category = "personal") {
   const clean = String(text || "").trim();
   if (!clean) throw new Error("Empty memory fact.");
   const mem = load();
+  const cleanKey = normFactKey(clean);
   // Avoid near-duplicate facts (return the existing one, not whatever is first in the list)
-  const dup = mem.facts.find((f) => f.text.toLowerCase() === clean.toLowerCase());
+  const dup = mem.facts.find((f) => normFactKey(f.text) === cleanKey);
   if (dup) return dup;
   const item = {
     id: `mem_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
@@ -38,7 +55,7 @@ function addFact(text, category = "personal") {
     at: new Date().toISOString(),
   };
   mem.facts.unshift(item);
-  if (mem.facts.length > 80) mem.facts = mem.facts.slice(0, 80);
+  if (mem.facts.length > 300) mem.facts = mem.facts.slice(0, 300);
   save(mem);
   return item;
 }
@@ -87,16 +104,38 @@ function formatGap(prevIso) {
   return `It has been ${days} day(s) since you last talked — you missed them!`;
 }
 
-function buildCompanionContext(prevInteractionIso = null) {
+function selectRelevantFacts(facts, queryText = "", limit = 30) {
+  if (!Array.isArray(facts) || !facts.length) return [];
+  if (facts.length <= limit) return facts;
+  const qTokens = tokenizeQuery(queryText);
+  if (!qTokens.size) return facts.slice(0, limit);
+  const recent = facts.slice(0, 12);
+  const recentIds = new Set(recent.map((f) => f.id));
+  const matchedOlder = facts
+    .slice(12)
+    .map((f, idx) => {
+      let hits = 0;
+      const fTokens = tokenizeQuery(`${f.category} ${f.text}`);
+      for (const w of qTokens) if (fTokens.has(w)) hits++;
+      return { f, score: hits * 10 - idx * 0.02 };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit - recent.length)
+    .map((x) => x.f)
+    .filter((f) => !recentIds.has(f.id));
+  return [...recent, ...matchedOlder];
+}
+
+function buildCompanionContext(prevInteractionIso = null, queryText = "") {
   const mem = load();
   const now = new Date();
   const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const mood = getTimeMood(now);
   const gap = formatGap(prevInteractionIso || mem.lastInteractionAt);
+  const chosenFacts = selectRelevantFacts(mem.facts, queryText, 30);
 
-  const factsBlock = mem.facts.length
-    ? mem.facts
-        .slice(0, 30)
+  const factsBlock = chosenFacts.length
+    ? chosenFacts
         .map((f) => `- [${f.category}] ${f.text}`)
         .join("\n")
     : "- (No saved long-term memories yet. When the user shares personal details, hobbies, friends, jokes, goals, or feelings, call monika_remember to save them!)";
@@ -110,7 +149,7 @@ function buildCompanionContext(prevInteractionIso = null) {
     `- Cheer them on when they play games or work on projects, celebrate their wins, comfort them when they feel down, and enjoy deep/philosophical late-night talks.\n` +
     `- Naturally match and pick up their humor, slang, and vibe over time.\n` +
     `- Whenever they mention a friend's name, hobby, achievement, inside joke, preference, or important life event, use the monika_remember tool to save it for the future.\n` +
-    `Things you remember about them:\n${factsBlock}`
+    `Things you remember about them (${mem.facts.length} saved):\n${factsBlock}`
   );
 }
 

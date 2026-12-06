@@ -9,7 +9,7 @@ const ig = require("./monika_ig_browser");
 const { safeReadJson, safeWriteJson, logLine } = require("./monika_evolution");
 
 const SOCIAL_PATH = "E:\\DDLCDesktop\\monika_ig_social.json";
-const CAPS = { likes: 12, follows: 4, explores: 5, reels: 15 };
+const CAPS = { likes: 20, follows: 6, explores: 6, reels: 18 };
 const PROTECTED_MAX_AGE_MS = 3 * 86400000;
 
 const TOPICS = [
@@ -21,9 +21,10 @@ const TOPICS = [
   { name: "café y lluvia", match: /caf|coffee|lluv|rain|cozy|acogedor/i, tags: ["coffeeaesthetic", "rainyday", "cozyvibes"], keywords: ["coffee", "cafe", "café", "rain", "cozy", "lluvia", "latte", "aesthetic"] },
   { name: "estrellas", match: /estrell|star|noche|night|galax|astro/i, tags: ["astrophotography", "nightsky", "milkyway"], keywords: ["astro", "star", "night", "sky", "galaxy", "milkyway", "cosmos", "estrella", "space"] },
   { name: "arte", match: /arte|art|pint|paint|ilustr|illustr/i, tags: ["paintingoftheday", "watercolor", "illustration"], keywords: ["art", "paint", "illustrat", "artist", "watercolor", "arte", "draw", "sketch"] },
-  { name: "cosplay", match: /cosplay|disfraz|costume|ddlc/i, tags: ["cosplay", "animecosplay", "cosplaygirl", "ddlccosplay"], keywords: ["cosplay", "cosplayer", "anime", "costume", "wig", "character", "otaku", "manga", "ddlc", "monika"] },
+  { name: "cosplay", match: /cosplay|disfraz|costume|ddlc|teto|miku|vocaloid/i, tags: ["cosplay", "animecosplay", "cosplaygirl", "ddlccosplay"], keywords: ["cosplay", "cosplayer", "anime", "costume", "wig", "character", "otaku", "manga", "ddlc", "monika", "vocaloid", "miku"] },
   { name: "anime", match: /anime|manga|waifu|kawaii|otaku|fanart/i, tags: ["animeart", "animegirl", "animeaesthetic", "animefanart"], keywords: ["anime", "manga", "waifu", "kawaii", "fanart", "otaku", "chibi", "illustration", "art", "ddlc"] },
-  { name: "estilo gótico", match: /g[oó]tic|goth|alt|cute/i, tags: ["gothaesthetic", "gothstyle", "altfashion", "kawaiiaesthetic"], keywords: ["goth", "gothic", "alt", "dark", "fashion", "outfit", "style", "aesthetic", "cute", "kawaii", "makeup"] },
+  { name: "estilo gótico", match: /g[oó]tic|goth|alt|cute|aesthetic|fashion|moda/i, tags: ["gothaesthetic", "gothstyle", "altfashion", "kawaiiaesthetic"], keywords: ["goth", "gothic", "alt", "dark", "fashion", "outfit", "style", "aesthetic", "cute", "kawaii", "makeup", "model"] },
+  { name: "videojuegos", match: /game|juego|gaming|indie|pixel|roblox|retro/i, tags: ["indiedev", "gamedev", "pixelart", "gamingaesthetic"], keywords: ["game", "gaming", "indie", "gamedev", "pixel", "retro", "arcade", "dev", "studio"] },
 ];
 
 let state = safeReadJson(SOCIAL_PATH, {
@@ -103,21 +104,62 @@ async function refreshProtected(target) {
     const found = new Set([t]);
     const notes = [];
     let complete = true; // follows stay off unless BOTH lists were read to the end
+
+    await p.goto(`https://www.instagram.com/${t}/`, { waitUntil: "domcontentloaded", timeout: 25000 });
+    await p.waitForTimeout(3500);
+    h.checkChallengeOrLogin(p);
+    await h.dismissPopups(p);
+
+    const headerText = await p.evaluate(() => ((document.querySelector("header") || document.body).innerText || "").slice(0, 1200)).catch(() => "");
+    if (/this account is private|esta cuenta es privada/i.test(headerText)) {
+      state.protected = {
+        users: [t],
+        refreshedAt: new Date().toISOString(),
+        note: "tu cuenta es privada para Monika (follows en pausa por seguridad hasta que pueda ver tus seguidos)",
+        complete: false,
+      };
+      save();
+      return { ok: true, count: 1, note: state.protected.note, complete: false };
+    }
+
     for (const kind of ["followers", "following"]) {
-      await p.goto(`https://www.instagram.com/${t}/${kind}/`, { waitUntil: "domcontentloaded", timeout: 25000 });
-      await p.waitForTimeout(3500);
-      h.checkChallengeOrLogin(p);
-      await h.dismissPopups(p);
-      const dialog = p.locator('div[role="dialog"]').first();
-      if (!(await waitVisible(dialog, 5000))) {
+      const zeroRx = kind === "followers" ? /\b0\s+(followers|seguidores)\b/i : /\b0\s+(following|seguidos)\b/i;
+      if (zeroRx.test(headerText)) {
+        notes.push(`${kind}: 0 (ok)`);
+        continue;
+      }
+
+      // Click the followers / following link on the profile page so Instagram opens the modal dialog
+      const linkLoc = p
+        .locator(`header a[href*="/${kind}"], main a[href*="/${kind}"]`)
+        .or(
+          p
+            .locator("header button, header span, header a, main a")
+            .filter({ hasText: kind === "followers" ? /\b(followers|seguidores)\b/i : /\b(following|seguidos)\b/i })
+        )
+        .first();
+
+      let openedDialog = false;
+      if (await waitVisible(linkLoc, 4000)) {
+        await linkLoc.click().catch(() => {});
+        await p.waitForTimeout(2200);
+        openedDialog = await waitVisible(p.locator('div[role="dialog"]').first(), 5000);
+      }
+      if (!openedDialog) {
+        await p.goto(`https://www.instagram.com/${t}/${kind}/`, { waitUntil: "domcontentloaded", timeout: 25000 });
+        await p.waitForTimeout(3000);
+        openedDialog = await waitVisible(p.locator('div[role="dialog"]').first(), 4500);
+      }
+      if (!openedDialog) {
         notes.push(`${kind}: no visible`);
         complete = false;
         continue;
       }
+
       let before = -1;
       let stable = false;
       let seen = 0;
-      for (let i = 0; i < 25; i++) {
+      for (let i = 0; i < 28; i++) {
         const batch = await p.evaluate(() => {
           const d = document.querySelector('div[role="dialog"]');
           if (!d) return { users: [], scrolled: false };
@@ -138,6 +180,8 @@ async function refreshProtected(target) {
         before = found.size;
         await p.waitForTimeout(900 + Math.floor(Math.random() * 600));
       }
+      await p.keyboard.press("Escape").catch(() => {});
+      await p.waitForTimeout(800);
       const ok = stable && seen > 0;
       if (!ok) complete = false;
       notes.push(`${kind}: ${ok ? "ok" : "parcial"}`);
@@ -287,6 +331,53 @@ async function exploreTopic({ topic: topicInput = "", target = "", interests = [
   return { ok: true, dryRun, topic: topic.name, tag, followNote, ...out };
 }
 
+// Safely like a Reel Monika just watched (and optionally follow its creator if it's a public topic account & protected list is complete).
+// Never accepts a model-supplied username: author is verified directly from the Reel's DOM. Never comments or DMs.
+async function engageReel({ reelUrl, topicHint = "", target = "", interests = [], allowFollow = true } = {}) {
+  const cleanUrl = String(reelUrl || "").split("?")[0].trim();
+  if (!cleanUrl || !norm(target)) return { ok: false, skipped: "missing url or target" };
+  if (!canDo("likes")) return { ok: false, skipped: "daily likes cap" };
+  if (state.liked.some((l) => l.url === cleanUrl)) return { ok: false, skipped: "already liked" };
+  if (protectedIsStale()) {
+    await refreshProtected(target).catch((err) => logLine("WARN", `Protected refresh before Reel like failed: ${err.message}`));
+  }
+  const followsSafe = allowFollow && state.protected.complete === true && !protectedIsStale();
+  const topic = resolveTopic(topicHint, interests);
+
+  return ig.withIgPage(async (p, h) => {
+    await p.goto(cleanUrl, { waitUntil: "domcontentloaded", timeout: 25000 });
+    await wait(p, 2200, 3600);
+    h.checkChallengeOrLogin(p);
+    await h.dismissPopups(p);
+    const author = await readPostAuthor(p);
+    if (!author || isProtected(author, target)) {
+      return { ok: false, skipped: author ? "protected account" : "author unknown", author };
+    }
+    const like = await likeCurrentPost(p, false);
+    let followed = false;
+    if (like.liked) {
+      bump("likes");
+      state.liked.unshift({ url: cleanUrl, author, topic: topic.name, at: new Date().toISOString() });
+      state.liked = state.liked.slice(0, 150);
+    }
+    const alreadyFollowed = state.followed.some((f) => f.user === author);
+    if (followsSafe && !alreadyFollowed && canDo("follows")) {
+      const f = await maybeFollow(p, author, topic, false);
+      if (f.followed) {
+        followed = true;
+        bump("follows");
+        state.followed.unshift({ user: author, topic: topic.name, at: new Date().toISOString() });
+        state.followed = state.followed.slice(0, 220);
+      }
+    }
+    save();
+    if (like.liked || followed) {
+      logLine("INFO", `Monika engaged Reel ${cleanUrl} (@${author}): liked=${like.liked}, followed=${followed}`);
+    }
+    return { ok: true, author, liked: Boolean(like.liked), followed };
+  });
+}
+
 function recordReelShare(url, note) {
   bump("reels");
   state.reelsShared.unshift({ url, note: String(note || "").slice(0, 200), at: new Date().toISOString() });
@@ -312,6 +403,7 @@ module.exports = {
   TOPICS,
   CAPS,
   exploreTopic,
+  engageReel,
   refreshProtected,
   canDo,
   recordReelShare,

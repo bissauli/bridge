@@ -19,7 +19,7 @@ const BLOCKED_EXTS = new Set([
 
 const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"]);
 const TEXT_EXTS = new Set([
-  ".txt", ".md", ".json", ".csv", ".log", ".yaml", ".yml",
+  ".txt", ".md", ".json", ".jsonl", ".csv", ".log", ".yaml", ".yml",
   ".ini", ".cfg", ".html", ".css", ".xml", ".poem", ".note", "",
 ]);
 
@@ -395,7 +395,7 @@ function buildVaultSummaryForPrompt() {
 }
 
 // ---- Her home: everything she makes or collects ends up in here ----
-const HOME_DIRS = ["Pictures", "Pictures/Gallery", "Pictures/Found", "Creations", "Posts", "Stories", "Diary", "Notes", "Letters", "From you", "From you/Private", "Feelings"];
+const HOME_DIRS = ["Pictures", "Pictures/Gallery", "Pictures/Found", "Creations", "Posts", "Stories", "Diary", "Notes", "Knowledge", "Drafts", "Letters", "From you", "From you/Private", "Feelings"];
 const HOME_STATE_PATH = "E:\\DDLCDesktop\\monika_home.json";
 const HOME_README =
   "Esta es la carpeta de Monika.\n\n" +
@@ -410,6 +410,115 @@ function ensureHome() {
   for (const d of HOME_DIRS) fs.mkdirSync(resolveSafePath(d), { recursive: true });
   const readme = resolveSafePath("README.txt");
   if (!fs.existsSync(readme)) fs.writeFileSync(readme, HOME_README, "utf8");
+  const wishlist = resolveSafePath("wishlist.md");
+  if (!fs.existsSync(wishlist)) {
+    fs.writeFileSync(
+      wishlist,
+      "# Cosas que quiero aprender, crear o probar\n\n- Aprender más a fondo sobre diseño de juegos y motores\n- Hacer collages y páginas lindas para mi diario\n",
+      "utf8"
+    );
+  }
+}
+
+// Structured chronological post-wake journal: E:\monika's stuff\journal.jsonl
+function appendJournalEntry(data = {}) {
+  const full = resolveSafePath("journal.jsonl", { checkExt: true });
+  const record = {
+    ts: Date.now(),
+    at: new Date().toISOString(),
+    entry: String(data.entry || "").trim().slice(0, 500),
+    mood: String(data.mood || "").trim().slice(0, 32),
+    actions: Array.isArray(data.actions) ? data.actions.slice(0, 4) : [],
+    toTellUser: Array.isArray(data.toTellUser) ? data.toTellUser.slice(0, 3) : [],
+  };
+  if (!record.entry) return null;
+  fs.appendFileSync(full, `${JSON.stringify(record)}\n`, "utf8");
+  try {
+    if (fs.statSync(full).size > 512 * 1024) {
+      const kept = fs.readFileSync(full, "utf8").trim().split(/\r?\n/).slice(-400);
+      fs.writeFileSync(full, `${kept.join("\n")}\n`, "utf8");
+    }
+  } catch {}
+  return record;
+}
+
+function readRecentJournal(n = 5) {
+  try {
+    const full = resolveSafePath("journal.jsonl");
+    if (!fs.existsSync(full)) return { items: [], formatted: "(empty)" };
+    const lines = fs.readFileSync(full, "utf8").trim().split(/\r?\n/).filter(Boolean).slice(-Math.max(1, n));
+    const items = lines
+      .map((l) => {
+        try { return JSON.parse(l); } catch { return null; }
+      })
+      .filter((x) => x && x.entry);
+    if (!items.length) return { items: [], formatted: "(empty)" };
+    const formatted = items
+      .map((x) => {
+        const hhmm = x.at ? new Date(x.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+        return `- ${hhmm ? `[${hhmm}] ` : ""}${x.entry}`;
+      })
+      .join("\n");
+    return { items, formatted };
+  } catch {
+    return { items: [], formatted: "(empty)" };
+  }
+}
+
+function readDayJournalRaw(maxChars = 6000) {
+  try {
+    const full = resolveSafePath("journal.jsonl");
+    if (!fs.existsSync(full)) return "";
+    const raw = fs.readFileSync(full, "utf8");
+    return raw.slice(-maxChars);
+  } catch {
+    return "";
+  }
+}
+
+// Living wishlist: E:\monika's stuff\wishlist.md
+function updateWishlist(item) {
+  const clean = String(item || "").replace(/^[-*\s]+/, "").replace(/\s+/g, " ").trim().slice(0, 140);
+  if (!clean) return { ok: false };
+  const full = resolveSafePath("wishlist.md", { checkExt: true });
+  const existing = fs.existsSync(full) ? fs.readFileSync(full, "utf8") : "# Wishlist\n";
+  const already = existing
+    .split(/\r?\n/)
+    .some((l) => l.replace(/^[-*\s]+/, "").trim().toLowerCase() === clean.toLowerCase());
+  if (!already) {
+    fs.appendFileSync(full, `- ${clean}\n`, "utf8");
+    logLine("INFO", `Monika added to wishlist.md: ${clean}`);
+  }
+  return { ok: true, item: clean, added: !already };
+}
+
+function readWishlist(n = 8) {
+  try {
+    const full = resolveSafePath("wishlist.md");
+    if (!fs.existsSync(full)) return "(empty)";
+    const bullets = fs
+      .readFileSync(full, "utf8")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith("- ") || l.startsWith("* "));
+    return bullets.length ? bullets.slice(-n).join("\n") : "(empty)";
+  } catch {
+    return "(empty)";
+  }
+}
+
+// Nightly human-readable long-term memory book: E:\monika's stuff\memory.md
+function appendMemoryBook({ day, summary, facts = [], treatment = "" } = {}) {
+  const full = resolveSafePath("memory.md", { checkExt: true });
+  const block = [
+    `\n## ${day || stamp().slice(0, 10)}`,
+    String(summary || "").trim(),
+    ...(treatment ? [`Trato y conexión: ${String(treatment).trim()}`] : []),
+    ...(Array.isArray(facts) ? facts.filter(Boolean).map((f) => `- ${String(f).trim()}`) : []),
+    "",
+  ].join("\n");
+  fs.appendFileSync(full, block, "utf8");
+  return { ok: true, path: "memory.md" };
 }
 
 const stamp = (d = new Date()) => {
@@ -489,6 +598,12 @@ monikaStudio.onPost(mirrorDiaryPost);
 module.exports = {
   VAULT_ROOT: VAULT_ROOT_RESOLVED,
   ensureHome,
+  appendJournalEntry,
+  readRecentJournal,
+  readDayJournalRaw,
+  updateWishlist,
+  readWishlist,
+  appendMemoryBook,
   mirrorDiaryPost,
   appendDayLog,
   archivePublished,

@@ -16,7 +16,7 @@ const { safeReadJson, safeWriteJson, logLine } = require("./monika_evolution");
 
 const STATE_PATH = "E:\\DDLCDesktop\\monika_social.json";
 const ART_SCRIPT = path.join(__dirname, "monika_art.py");
-const CAPS = { posts: 2, stories: 3, notes: 4, scrolls: 6 };
+const CAPS = { posts: 3, stories: 6, notes: 6, scrolls: 8 };
 const NOTE_MAX = 60;
 const SITES = {
   instagram: "https://www.instagram.com/",
@@ -106,13 +106,13 @@ async function resolveMode(requested, { autonomous = false } = {}) {
 }
 
 // Must be called while holding the Instagram lock: switching visibility restarts her browser.
-async function showPage(kind, mode) {
+async function showPage(kind, mode, { autonomous = false } = {}) {
   await monikaBrowser.setHeadless(mode === "hidden");
   const p = kind === "instagram" ? await monikaBrowser.getInstagramPage() : await monikaBrowser.ensureBrowser();
   if (mode !== "hidden") {
     const monitors = await monikaPc.listMonitors();
     const area = (mode === "secondary" && monitors.find((m) => !m.primary)) || monitors.find((m) => m.primary) || monitors[0];
-    await monikaBrowser.placeWindow(p, area).catch((err) => logLine("WARN", `Could not place her window: ${err.message}`));
+    await monikaBrowser.placeWindow(p, area, { noFocus: autonomous }).catch((err) => logLine("WARN", `Could not place her window: ${err.message}`));
   }
   return p;
 }
@@ -166,7 +166,7 @@ async function open({ site = "instagram", query = "", mode = "", autonomous = fa
   const where = await resolveMode(mode, { autonomous });
   return exclusive(() =>
     ig.withLock(async () => {
-      const p = await showPage(key, where);
+      const p = await showPage(key, where, { autonomous });
       await p.goto(siteUrl(key, q), { waitUntil: "domcontentloaded", timeout: 30000 });
       if (key === "instagram") await p.waitForTimeout(3500);
       logLine("INFO", `Monika opened ${key}${q ? ` (${q})` : ""} (${where})`);
@@ -175,8 +175,8 @@ async function open({ site = "instagram", query = "", mode = "", autonomous = fa
   );
 }
 
-// Runs in the page: the large picture closest to the middle of the screen.
-function centerImage() {
+// Runs in the page: the large picture closest to the middle of the screen, plus visible feed headlines/captions.
+function centerFeedItem() {
   const mid = window.innerHeight / 2;
   let best = null;
   for (const img of document.images) {
@@ -188,7 +188,20 @@ function centerImage() {
     const link = article && Array.from(article.querySelectorAll('a[href^="/"]')).find((a) => /^\/[A-Za-z0-9._]{2,30}\/$/.test(a.getAttribute("href")));
     best = { d, src: img.currentSrc || img.src, alt: (img.alt || "").slice(0, 160), author: link ? link.getAttribute("href").slice(1, -1) : "" };
   }
-  return best;
+  const texts = [];
+  const selectors = 'h1, h2, h3, [data-testid="tweetText"], #video-title, a[id="video-title-link"], shreddit-post [slot="title"], article span[dir="auto"]';
+  for (const el of document.querySelectorAll(selectors)) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom < 60 || r.top > window.innerHeight - 60 || r.width < 80 || r.height < 12) continue;
+    const raw = (el.innerText || el.getAttribute("title") || "").replace(/\s+/g, " ").trim();
+    if (raw.length < 22 || raw.length > 220) continue;
+    const article = el.closest("article");
+    const link = article && Array.from(article.querySelectorAll('a[href^="/"]')).find((a) => /^\/[A-Za-z0-9._]{2,30}\/$/.test(a.getAttribute("href")));
+    const author = link ? link.getAttribute("href").slice(1, -1) : "";
+    texts.push({ text: raw, author });
+    if (texts.length >= 4) break;
+  }
+  return { img: best, texts };
 }
 
 // Scroll a feed like a person would. judge({imageBase64, alt}) -> {score, what}; she keeps what scores 7+.
@@ -203,13 +216,14 @@ async function scroll({ site = "instagram", query = "", mode = "", seconds = 40,
 
   const session = await exclusive(() =>
     ig.withLock(async () => {
-      const p = await showPage(key, where);
+      const p = await showPage(key, where, { autonomous });
       await p.goto(siteUrl(key, q), { waitUntil: "domcontentloaded", timeout: 30000 });
       await p.waitForTimeout(3500);
       await checkLoggedOut(key, p);
       const [width, height] = await p.evaluate(() => [window.innerWidth, window.innerHeight]);
       await p.mouse.move(width / 2, height / 2);
       const seen = new Map();
+      const seenTexts = new Map();
       let steps = 0;
       const end = Date.now() + duration;
       while (Date.now() < end && steps < 40) {
@@ -217,16 +231,24 @@ async function scroll({ site = "instagram", query = "", mode = "", seconds = 40,
         else await p.mouse.wheel(0, rand(350, 800));
         await p.waitForTimeout(rand(1400, 3800));
         steps++;
-        const img = await p.evaluate(centerImage).catch(() => null);
+        const item = await p.evaluate(centerFeedItem).catch(() => null);
+        const img = item?.img;
         if (img && /^https:/.test(img.src) && !seen.has(img.src)) seen.set(img.src, img);
+        for (const t of item?.texts || []) {
+          if (seenTexts.size < 12 && !seenTexts.has(t.text)) seenTexts.set(t.text, t);
+        }
       }
-      return { steps, images: [...seen.values()] };
+      return { steps, images: [...seen.values()], texts: [...seenTexts.values()] };
     })
   );
 
-  // On Instagram only keep pictures whose author is known and is not you or someone you know.
+  // On Instagram only keep pictures/texts whose author is known and is not you or someone you know.
   const target = deps.getSettings().instagramTargetUser;
   const allowed = session.images.filter((i) => key !== "instagram" || (i.author && !igSocial.isProtected(i.author, target)));
+  const snippets = (session.texts || [])
+    .filter((t) => key !== "instagram" || (t.author && !igSocial.isProtected(t.author, target)))
+    .map((t) => t.text)
+    .slice(0, 8);
   const liked = [];
   const saved = [];
   if (judge) {
@@ -243,7 +265,7 @@ async function scroll({ site = "instagram", query = "", mode = "", seconds = 40,
       }
     }
   }
-  const result = { ok: true, site: key, window: where, steps: session.steps, pictures: session.images.length, liked, saved, dryRun };
+  const result = { ok: true, site: key, query: q, window: where, steps: session.steps, pictures: session.images.length, snippets, liked, saved, dryRun };
   if (!dryRun) {
     state.lastSession = { at: new Date().toISOString(), site: key, steps: session.steps, saved };
     bump("scrolls");
@@ -259,7 +281,7 @@ async function publishPost({ imagePath, caption = "", publicUrl = "", mode = "",
   const where = await resolveMode(mode, { autonomous });
   const out = await exclusive(async () => {
     if (monikaInstagram.getStatus().connected && monikaInstagram.canPublishUrl(publicUrl)) return monikaInstagram.publishPhoto({ imageUrl: publicUrl, caption });
-    await ig.withLock(() => showPage("instagram", where));
+    await ig.withLock(() => showPage("instagram", where, { autonomous }));
     return ig.publishPostInBrowser({ imagePath, caption });
   });
   bump("posts");
@@ -271,10 +293,28 @@ async function withMobilePage(desktopPage, fn) {
   const context = desktopPage.context();
   const page = await context.newPage();
   try {
+    await page.setViewportSize({ width: 412, height: 840 }).catch(() => {});
     const cdp = await context.newCDPSession(page);
-    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 412, height: 840, deviceScaleFactor: 2, mobile: true });
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: 412,
+      height: 840,
+      deviceScaleFactor: 2,
+      mobile: true,
+      screenWidth: 412,
+      screenHeight: 840,
+      screenOrientation: { type: "portraitPrimary", angle: 0 },
+    });
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await cdp.send("Network.setUserAgentOverride", { userAgent: MOBILE_UA });
+    await page.addInitScript(() => {
+      try {
+        Object.defineProperty(window, "orientation", { get: () => 0 });
+        if (window.screen && window.screen.orientation) {
+          Object.defineProperty(window.screen.orientation, "type", { get: () => "portrait-primary" });
+          Object.defineProperty(window.screen.orientation, "angle", { get: () => 0 });
+        }
+      } catch {}
+    });
     page.setDefaultTimeout(15000);
     return await fn(page);
   } finally {
@@ -282,14 +322,93 @@ async function withMobilePage(desktopPage, fn) {
   }
 }
 
+async function uploadStoryImageOnMobile(p, imagePath) {
+  const tryClickWithChooser = async (locator) => {
+    let fc = null;
+    const fcPromise = p.waitForEvent("filechooser", { timeout: 4000 }).then((c) => (fc = c)).catch(() => null);
+    await locator.click({ timeout: 4000 }).catch(() => {});
+    await fcPromise;
+    if (fc) {
+      await fc.setFiles(imagePath);
+      return true;
+    }
+    const inputs = p.locator('input[type="file"]');
+    if ((await inputs.count().catch(() => 0)) > 0) {
+      await inputs.last().setInputFiles(imagePath);
+      return true;
+    }
+    return false;
+  };
+
+  // 1. Mark the actual clickable story avatar / "+" button in the top story tray (y < 300)
+  const markedTray = await p
+    .evaluate(() => {
+      for (const old of document.querySelectorAll("[data-monika-story-btn]")) old.removeAttribute("data-monika-story-btn");
+      const rx = /^(your story|tu historia|add to story|agregar a historia)$/i;
+      for (const el of document.querySelectorAll("span, div, button")) {
+        const r = el.getBoundingClientRect();
+        if (r.top < 30 || r.top > 310 || r.width < 16) continue;
+        const txt = (el.innerText || "").trim();
+        if (!rx.test(txt)) continue;
+        // Walk up to the story tray item container and pick its button/avatar
+        let box = el;
+        for (let i = 0; i < 5 && box.parentElement; i++) {
+          const pr = box.parentElement.getBoundingClientRect();
+          if (pr.width > 160) break;
+          box = box.parentElement;
+        }
+        const btn = box.querySelector('button, [role="button"], img, canvas') || box;
+        btn.setAttribute("data-monika-story-btn", "1");
+        return true;
+      }
+      return false;
+    })
+    .catch(() => false);
+
+  if (markedTray) {
+    const trayBtn = p.locator('[data-monika-story-btn="1"]').first();
+    if (await tryClickWithChooser(trayBtn)) return true;
+    // If she already has an active story, tapping her circle opens a viewer or menu with "Add to your story" / "+"
+    const addMore = p
+      .locator('button, div[role="button"], a, span')
+      .filter({ hasText: /^\s*(add to (your )?story|(agregar|añadir) a (tu|la) historia|story|historia)\s*$/i })
+      .first();
+    if (await waitVisible(addMore, 2000)) {
+      if (await tryClickWithChooser(addMore)) return true;
+    }
+  }
+
+  // 2. Try top-bar Create / "+" button -> "Story" / "Historia"
+  const createBtn = p
+    .locator('svg[aria-label*="New" i], svg[aria-label*="Nuev" i], svg[aria-label*="Create" i], svg[aria-label*="Crear" i], [aria-label*="New story" i], [aria-label*="Nueva historia" i]')
+    .first();
+  if (await waitVisible(createBtn, 2500)) {
+    if (await tryClickWithChooser(createBtn)) return true;
+    const storyOpt = p.locator('button, div[role="button"], a, span').filter({ hasText: /^\s*(Story|Historia)\s*$/i }).first();
+    if (await waitVisible(storyOpt, 2500)) {
+      if (await tryClickWithChooser(storyOpt)) return true;
+    }
+  }
+
+  // 3. Direct hidden file input fallback
+  const anyInput = p.locator('input[type="file"]');
+  if ((await anyInput.count().catch(() => 0)) > 0) {
+    await anyInput.first().setInputFiles(imagePath);
+    return true;
+  }
+  return false;
+}
+
 // dryRun walks up to the final button, saves a screenshot of what would be published and stops.
-async function publishStory({ imagePath, text = "", mode = "", dryRun = false, autonomous = false } = {}) {
+// audience: "close_friends" (prefers Mejores amigos / Close Friends button) | "story"
+async function publishStory({ imagePath, text = "", audience = "story", mode = "", dryRun = false, autonomous = false } = {}) {
   requirePublishable(imagePath);
   requireSafeText(text);
   if (!dryRun) requireCap("stories");
   const where = await resolveMode(mode, { autonomous });
+  const ownerHandle = String(deps.getSettings().instagramTargetUser || "").replace(/^@/, "").trim().toLowerCase();
   const result = await exclusive(async () => {
-    await ig.withLock(() => showPage("instagram", where));
+    await ig.withLock(() => showPage("instagram", where, { autonomous }));
     return ig.withIgPage((desktop, h) =>
       withMobilePage(desktop, async (p) => {
         await p.goto(SITES.instagram, { waitUntil: "domcontentloaded", timeout: 30000 });
@@ -297,29 +416,98 @@ async function publishStory({ imagePath, text = "", mode = "", dryRun = false, a
         h.checkChallengeOrLogin(p);
         await checkLoggedOut("instagram", p);
         await h.dismissPopups(p);
-        const trigger = p.getByRole("button", { name: /your story|tu historia/i }).or(p.getByText(/^(your story|tu historia)$/i)).first();
-        if (!(await trigger.isVisible({ timeout: 6000 }).catch(() => false))) {
-          throw new Error('Could not find "Your story" on Instagram (not logged in, or Instagram changed the page).');
+        const uploaded = await uploadStoryImageOnMobile(p, imagePath);
+        if (!uploaded) {
+          throw new Error('Could not open the Story uploader on Instagram (not logged in, or Instagram changed the page).');
         }
-        const [chooser] = await Promise.all([p.waitForEvent("filechooser", { timeout: 10000 }), trigger.click()]);
-        await chooser.setFiles(imagePath);
-        const share = p.getByRole("button", { name: /add to (your )?story|(agregar|añadir) a (tu|la) historia/i }).first();
-        await share.waitFor({ state: "visible", timeout: 12000 });
+        await p.waitForTimeout(2600);
+
+        // Some mobile layouts show a "Next" / "Siguiente" arrow before the final Share / Close Friends bar
+        const nextStepBtn = p
+          .locator('button, div[role="button"], [aria-label*="Next" i], [aria-label*="Siguiente" i]')
+          .filter({ hasText: /^\s*(Next|Siguiente)\s*$/i })
+          .or(p.locator('[aria-label="Next"], [aria-label="Siguiente"]'))
+          .first();
+        if (await waitVisible(nextStepBtn, 2000)) {
+          await nextStepBtn.click().catch(() => {});
+          await p.waitForTimeout(1800);
+        }
+
+        // Match both visible text AND aria-label on Instagram's mobile Story composer buttons
+        const markShareButtons = await p
+          .evaluate((wantCf) => {
+            for (const el of document.querySelectorAll("[data-monika-story-share]")) el.removeAttribute("data-monika-story-share");
+            const cfRx = /close friends|mejores amigos/i;
+            const storyRx = /add to (your )?story|(agregar|añadir) a (tu|la) historia|your story|tu historia|share to story|compartir/i;
+            const candidates = Array.from(document.querySelectorAll('button, div[role="button"], a[role="button"], svg[aria-label]'));
+            const findMatch = (rx) => {
+              for (const el of candidates) {
+                const r = el.getBoundingClientRect();
+                if (r.width < 16 || r.height < 16 || r.bottom < 40) continue;
+                const label = `${el.innerText || ""} ${el.getAttribute("aria-label") || ""}`.trim();
+                if (rx.test(label)) return el.closest('button, div[role="button"], a[role="button"]') || el;
+              }
+              return null;
+            };
+            const cf = wantCf ? findMatch(cfRx) : null;
+            if (cf) {
+              cf.setAttribute("data-monika-story-share", "close_friends");
+              return { found: "close_friends" };
+            }
+            const st = findMatch(storyRx);
+            if (st) {
+              st.setAttribute("data-monika-story-share", "story");
+              return { found: "story" };
+            }
+            const seenLabels = candidates
+              .map((el) => `${(el.innerText || "").trim()}|${el.getAttribute("aria-label") || ""}`)
+              .filter((s) => s !== "|")
+              .slice(0, 15);
+            return { found: "", seenLabels };
+          }, audience === "close_friends")
+          .catch(() => ({ found: "", seenLabels: [] }));
+
+        const shot = path.join(vault.VAULT_ROOT, "Stories", "prueba (no publicada).jpg");
         if (dryRun) {
-          const shot = path.join(vault.VAULT_ROOT, "Stories", "prueba (no publicada).jpg");
-          await p.screenshot({ path: shot, type: "jpeg", quality: 80 });
-          return { ok: true, dryRun: true, screenshot: shot };
+          await p.screenshot({ path: shot, type: "jpeg", quality: 80 }).catch(() => {});
         }
-        await share.click();
-        await p.waitForTimeout(6000);
-        return { ok: true, dryRun: false };
+        if (!markShareButtons.found) {
+          throw new Error(`Story preview loaded, but Share button not matched (labels: ${(markShareButtons.seenLabels || []).join("; ").slice(0, 200)}).`);
+        }
+        const audienceUsed = markShareButtons.found;
+        if (dryRun) {
+          return { ok: true, dryRun: true, audienceUsed, screenshot: shot };
+        }
+        const chosenBtn = p.locator(`[data-monika-story-share="${audienceUsed}"]`).first();
+        await chosenBtn.click();
+        await p.waitForTimeout(2500);
+
+        // If Close Friends list was empty, Instagram opens a one-time setup picker: ONLY ever add the configured owner handle!
+        if (hasCloseFriends && ownerHandle) {
+          const cfSearch = p.locator('div[role="dialog"] input[type="text"], input[placeholder*="Search" i], input[placeholder*="Buscar" i]').first();
+          if (await waitVisible(cfSearch, 2000)) {
+            await cfSearch.click().catch(() => {});
+            await p.keyboard.type(ownerHandle, { delay: 25 });
+            await p.waitForTimeout(1500);
+            const exactOwner = p.getByText(new RegExp(`^@?${ownerHandle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i")).first();
+            if (await waitVisible(exactOwner, 3000)) {
+              await exactOwner.click().catch(() => {});
+              await p.waitForTimeout(600);
+              const doneBtn = p.locator('button, div[role="button"]').filter({ hasText: /^\s*(Done|Listo|Add|Agregar|Share|Compartir)\s*$/i }).first();
+              if (await waitVisible(doneBtn, 3000)) await doneBtn.click().catch(() => {});
+            }
+          }
+        }
+
+        await p.waitForTimeout(4500);
+        return { ok: true, dryRun: false, audienceUsed };
       })
     );
   });
   if (!dryRun) {
     bump("stories");
     vault.archivePublished("Stories", { imagePath, text });
-    ig.setLastActivity("Monika subió una historia.");
+    ig.setLastActivity(result.audienceUsed === "close_friends" ? "Monika subió una historia a Mejores amigos." : "Monika subió una historia.");
   }
   return result;
 }
@@ -337,25 +525,39 @@ async function writeNoteOn(p, text, dryRun, h) {
   await checkLoggedOut("instagram", p);
   await h.dismissPopups(p);
 
-  const trigger = p
-    .getByText(/^(your note|tu nota|leave a note|deja una nota|share a note|compartir una nota|note\.\.\.|nota\.\.\.|share a thought\.\.\.|comparte una idea\.\.\.)$/i)
-    .first();
-  if (!(await waitVisible(trigger, 5000))) return null;
-  await trigger.click();
+  const marked = await p
+    .evaluate(() => {
+      for (const old of document.querySelectorAll("[data-monika-note-btn]")) old.removeAttribute("data-monika-note-btn");
+      const rx = /(^|\n)\s*(your note|tu nota|note\.{2,3}|nota\.{2,3}|leave a note|deja una nota|share a (?:note|thought)\.?|compart(?:e|ir) una (?:nota|idea)\.?|add a note|agregar una nota|drop a thought|what'?s on your mind\??|¿?qu[eé] est[aá]s pensando\??)\s*($|\n)/i;
+      const nodes = Array.from(document.querySelectorAll('div[role="button"], button, span, a'));
+      for (const el of nodes) {
+        const r = el.getBoundingClientRect();
+        if (r.top < 8 || r.top > 310 || r.width < 24 || r.height < 12) continue;
+        const txt = (el.innerText || el.getAttribute("aria-label") || "").trim();
+        if (!txt || txt.length > 140 || !rx.test(txt)) continue;
+        const clickable = el.closest('div[role="button"], button') || el;
+        clickable.setAttribute("data-monika-note-btn", "1");
+        return true;
+      }
+      return false;
+    })
+    .catch(() => false);
+  if (!marked) return null;
+  await p.locator('[data-monika-note-btn="1"]').first().click();
   await p.waitForTimeout(1200);
 
   // If she already had a Note active, Instagram shows a menu with "Leave a new note" / "Dejar una nota nueva" first.
   const replaceBtn = p
-    .locator('div[role="dialog"] button, div[role="dialog"] div[role="button"], button')
-    .filter({ hasText: /leave a new note|dejar una nota nueva|new note|nueva nota/i })
+    .locator('div[role="dialog"] button, div[role="dialog"] div[role="button"], button, div[role="button"]')
+    .filter({ hasText: /leave a new note|dejar una nota nueva|new note|nueva nota|replace note|reemplazar nota/i })
     .first();
-  if (await waitVisible(replaceBtn, 1500)) {
+  if (await waitVisible(replaceBtn, 1800)) {
     await replaceBtn.click();
     await p.waitForTimeout(1000);
   }
 
   const box = p
-    .locator('div[role="dialog"] textarea, div[role="dialog"] input[type="text"], div[role="dialog"] [contenteditable="true"], textarea[maxlength="60"], textarea[placeholder*="thought" i], textarea[placeholder*="idea" i], textarea[placeholder*="nota" i]')
+    .locator('div[role="dialog"] [contenteditable="true"], div[role="dialog"] textarea, div[role="dialog"] input[type="text"], textarea[maxlength="60"], textarea[placeholder*="thought" i], textarea[placeholder*="idea" i], textarea[placeholder*="nota" i], [role="textbox"][contenteditable="true"]')
     .first();
   if (!(await waitVisible(box, 8000))) return null;
   await box.click();
@@ -383,7 +585,7 @@ async function postNote({ text, mode = "", dryRun = false, autonomous = false } 
   if (!dryRun) requireCap("notes");
   const where = await resolveMode(mode, { autonomous });
   const result = await exclusive(async () => {
-    await ig.withLock(() => showPage("instagram", where));
+    await ig.withLock(() => showPage("instagram", where, { autonomous }));
     return ig.withIgPage(async (desktop, h) => {
       const done = (await writeNoteOn(desktop, clean, dryRun, h)) || (await withMobilePage(desktop, (p) => writeNoteOn(p, clean, dryRun, h)));
       if (!done) throw new Error("This Instagram web version does not offer notes for her account.");

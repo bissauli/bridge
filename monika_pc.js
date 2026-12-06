@@ -28,7 +28,7 @@ const ALLOWED_APPS = {
   games: "http://127.0.0.1:11435/games",
   minigames: "http://127.0.0.1:11435/games",
   chess: "http://127.0.0.1:11435/games",
-  diary: "http://127.0.0.1:11435/diary",
+  diary: "E:\\monika's stuff\\Diary",
   monikastuff: "E:\\monika's stuff",
   vault: "E:\\monika's stuff",
   vscode: "code",

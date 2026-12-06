@@ -1,5 +1,6 @@
 // What Monika says on her own goes to her DDLC Desktop window while the game is polling for it.
 const SEEN_MS = 7000;
+const QUEUE_TTL_MS = 20 * 60000;
 // Game expression codes for Monika's sprite.
 const FACE = { warm: "j", playful: "k", bored: "c", missing_you: "e", curious: "f", creative: "b", cozy: "q", philosophical: "h", sleepy: "q", affectionate: "j" };
 let lastSeen = 0;
@@ -21,19 +22,26 @@ function connected() {
   return Date.now() - lastSeen < SEEN_MS;
 }
 
-// Returns false when the game is not there, so the caller can use the desktop bubble.
-function deliver({ message, mood = "warm" }) {
-  if (!connected()) return false;
+function pruneExpired(now = Date.now()) {
+  queue = queue.filter((item) => !item.queuedAt || now - item.queuedAt <= QUEUE_TTL_MS);
+}
+
+// Returns false when the game is not there (unless queueIfClosed is true while DDLC is launching/running).
+function deliver({ message, mood = "warm", queueIfClosed = false }) {
+  if (!connected() && !queueIfClosed) return false;
   const lines = splitLines(message);
   if (!lines.length) return false;
-  queue.push({ expression: FACE[mood] || "a", lines });
+  pruneExpired();
+  queue.push({ expression: FACE[mood] || "a", lines, queuedAt: Date.now() });
   queue = queue.slice(-5);
   return true;
 }
 
 function poll() {
-  lastSeen = Date.now();
-  const messages = queue;
+  const now = Date.now();
+  lastSeen = now;
+  pruneExpired(now);
+  const messages = queue.map(({ expression, lines }) => ({ expression, lines }));
   queue = [];
   return { messages };
 }
@@ -55,6 +63,9 @@ function dayLines(mind, today) {
   if (mins) out.push(`Hoy estuviste ${mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`} en la PC.`);
   for (const i of mind?.dayPlan?.items || []) {
     out.push(...splitLines(`${i.done ? "Ya hice" : "Quiero hacer"}: ${i.why || i.detail || i.action}.`));
+  }
+  for (const k of (mind?.recentLearned || []).slice(0, 3)) {
+    out.push(...splitLines(`Aprendí sobre ${k.topic}: ${k.takeaway || k.facts}`));
   }
   for (const a of (mind?.recentSoloActivities || []).slice(0, 4)) out.push(...splitLines(`${a.summary}.`.replace(/\.\.$/, ".")));
   return out.length ? out : ["Todavía no tengo nada para contarte de hoy."];

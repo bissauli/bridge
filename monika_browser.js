@@ -19,6 +19,13 @@ function findBrowserExecutable() {
   throw new Error("No Chromium/Edge browser executable found on this PC.");
 }
 
+function isBlockedHost(hostname) {
+  const h = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (!h || h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local")) return true;
+  if (h.includes(":")) return true;
+  return /^(0|10|127)\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h);
+}
+
 function validateUrl(raw) {
   let u = String(raw || "").trim();
   if (!/^https?:\/\//i.test(u)) u = "https://" + u;
@@ -26,9 +33,8 @@ function validateUrl(raw) {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error("Only http:// and https:// URLs are allowed.");
   }
-  const host = parsed.hostname.toLowerCase();
-  if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
-    throw new Error("Localhost URLs are blocked in Monika's browser.");
+  if (isBlockedHost(parsed.hostname)) {
+    throw new Error("Local/private network URLs are blocked in Monika's browser.");
   }
   return parsed.toString();
 }
@@ -127,14 +133,16 @@ async function setHeadless(isHeadless) {
 }
 
 // Move the real window holding this tab onto a monitor work area (headed mode only).
-async function placeWindow(p, area) {
+async function placeWindow(p, area, { noFocus = false } = {}) {
   if (headlessMode || !area) return false;
   const cdp = await p.context().newCDPSession(p);
   try {
     const { windowId } = await cdp.send("Browser.getWindowForTarget");
     await cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } });
     await cdp.send("Browser.setWindowBounds", { windowId, bounds: { left: area.x, top: area.y, width: area.w, height: area.h } });
-    await p.bringToFront().catch(() => {});
+    if (!noFocus) {
+      await p.bringToFront().catch(() => {});
+    }
     return true;
   } finally {
     await cdp.detach().catch(() => {});
@@ -195,6 +203,163 @@ async function searchWeb(query) {
   return capturePageState(p);
 }
 
+const WIKI_HEADERS = {
+  "User-Agent": "MonikaCompanionBridge/1.0 (local desktop companion; educational reading)",
+  Accept: "application/json",
+};
+
+async function resolveWikipediaTarget(query, preferredLang = "es") {
+  const clean = String(query || "").trim();
+  const looksEnglish = /\b(the|of|in|and|subculture|modeling|history|philosophy|design|engine|game|consciousness|fashion|anime|style|theory)\b/i.test(clean) && !/[áéíóúñ]/i.test(clean);
+  const primary = preferredLang === "en" || looksEnglish ? "en" : "es";
+  const secondary = primary === "es" ? "en" : "es";
+  const langs = [primary, secondary];
+
+  if (!clean || /^random$/i.test(clean)) {
+    const r = await fetch(`https://${primary}.wikipedia.org/api/rest_v1/page/random/summary`, {
+      headers: WIKI_HEADERS,
+      signal: AbortSignal.timeout(10000),
+    });
+    if (r.ok) {
+      const d = await r.json();
+      const pageUrl = d?.content_urls?.desktop?.page || `https://${primary}.wikipedia.org/wiki/${encodeURIComponent(d.title || "")}`;
+      return { lang: primary, title: d.title || "Wikipedia", url: pageUrl, extract: d.extract || "" };
+    }
+  }
+
+  let fallbackCandidate = null;
+  const qNorm = clean.toLowerCase();
+  for (const l of langs) {
+    try {
+      const apiUrl =
+        `https://${l}.wikipedia.org/w/api.php?action=query&list=search` +
+        `&srsearch=${encodeURIComponent(clean)}&srlimit=3&utf8=1&format=json`;
+      const res = await fetch(apiUrl, { headers: WIKI_HEADERS, signal: AbortSignal.timeout(10000) });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const hits = data?.query?.search || [];
+      const exactish = hits.find((h) => h?.title && (h.title.toLowerCase() === qNorm || h.title.toLowerCase().includes(qNorm) || qNorm.includes(h.title.toLowerCase())));
+      const hit = exactish || hits[0];
+      if (!hit || !hit.title) continue;
+      const slug = encodeURIComponent(hit.title.replace(/ /g, "_"));
+      const sumRes = await fetch(`https://${l}.wikipedia.org/api/rest_v1/page/summary/${slug}`, {
+        headers: WIKI_HEADERS,
+        signal: AbortSignal.timeout(8000),
+      }).catch(() => null);
+      const sumData = sumRes && sumRes.ok ? await sumRes.json().catch(() => ({})) : {};
+      const cand = {
+        lang: l,
+        title: hit.title,
+        url: sumData?.content_urls?.desktop?.page || `https://${l}.wikipedia.org/wiki/${slug}`,
+        extract: String(sumData?.extract || "").trim(),
+      };
+      if (exactish) return cand;
+      if (!fallbackCandidate) fallbackCandidate = cand;
+    } catch {}
+  }
+  return fallbackCandidate;
+}
+
+async function readWikipedia(topic = "", preferredLang = "es") {
+  const target = await resolveWikipediaTarget(topic, preferredLang);
+  if (!target) {
+    throw new Error(`No Wikipedia article found for "${topic}".`);
+  }
+  try {
+    const p = await ensureBrowser();
+    await p.goto(validateUrl(target.url), { waitUntil: "domcontentloaded", timeout: 20000 });
+    await p.waitForTimeout(700);
+    try {
+      await p.screenshot({ path: SCREENSHOT_PATH, type: "jpeg", quality: 72 });
+      lastUpdated = new Date().toISOString();
+    } catch {}
+    const parsed = await p.evaluate(() => {
+      const heading = (document.querySelector("#firstHeading")?.innerText || document.title || "").trim();
+      const paras = Array.from(document.querySelectorAll("#mw-content-text .mw-parser-output > p"))
+        .map((el) => (el.innerText || "").replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim())
+        .filter((t) => t.length >= 45)
+        .slice(0, 8);
+      const related = [];
+      const seen = new Set();
+      for (const a of document.querySelectorAll("#mw-content-text .mw-parser-output > p a[href^='/wiki/']")) {
+        const href = a.getAttribute("href") || "";
+        if (!href || href.includes(":") || href.includes("#")) continue;
+        const label = (a.getAttribute("title") || a.innerText || "").trim();
+        if (label.length < 3 || label.length > 60 || /^\d+$/.test(label)) continue;
+        const k = label.toLowerCase();
+        if (seen.has(k)) continue;
+        seen.add(k);
+        related.push(label);
+        if (related.length >= 8) break;
+      }
+      return { heading, text: paras.join("\n\n").slice(0, 4200), related };
+    });
+    const finalUrl = p.url();
+    if (finalUrl && finalUrl !== "about:blank") {
+      const entry = { url: finalUrl, title: parsed.heading || target.title, at: new Date().toISOString() };
+      if (!history.length || history[0].url !== finalUrl) {
+        history.unshift(entry);
+        if (history.length > 25) history = history.slice(0, 25);
+      }
+    }
+    return {
+      ok: true,
+      url: finalUrl,
+      lang: target.lang,
+      title: parsed.heading || target.title,
+      text: parsed.text || target.extract,
+      relatedTopics: parsed.related || [],
+    };
+  } catch {
+    // Fallback to clean REST summary extract if Playwright tab is busy or offline-cached
+    return {
+      ok: Boolean(target.extract),
+      url: target.url,
+      lang: target.lang,
+      title: target.title,
+      text: target.extract,
+      relatedTopics: [],
+    };
+  }
+}
+
+async function searchAndReadWeb(query) {
+  const serp = await searchWeb(query);
+  const skipHost = /(^|\.)(bing\.com|microsoft\.com|msn\.com|go\.microsoft\.com|login\.live\.com)$/i;
+  const candidate = (serp.links || []).find((l) => {
+    try {
+      const u = new URL(l.href);
+      return (u.protocol === "https:" || u.protocol === "http:") && !skipHost.test(u.hostname) && !isBlockedHost(u.hostname) && l.text.length >= 10;
+    } catch {
+      return false;
+    }
+  });
+  if (!candidate) return serp;
+  try {
+    const p = await ensureBrowser();
+    await p.goto(validateUrl(candidate.href), { waitUntil: "domcontentloaded", timeout: 18000 });
+    await p.waitForTimeout(800);
+    const articleText = await p
+      .evaluate(() => {
+        const root = document.querySelector("article, main, [role='main']") || document.body;
+        const paras = Array.from(root.querySelectorAll("p"))
+          .map((el) => (el.innerText || "").replace(/\s+/g, " ").trim())
+          .filter((t) => t.length >= 40)
+          .slice(0, 10);
+        return paras.join("\n\n").slice(0, 3800);
+      })
+      .catch(() => "");
+    const snap = await capturePageState(p);
+    return {
+      ...snap,
+      text: articleText.length >= 160 ? articleText : snap.text,
+      searchedQuery: query,
+    };
+  } catch {
+    return serp;
+  }
+}
+
 async function clickText(targetText) {
   const t = String(targetText || "").trim();
   if (!t) throw new Error("Missing link/button text to click.");
@@ -251,6 +416,8 @@ module.exports = {
   SCREENSHOT_PATH,
   openUrl,
   searchWeb,
+  searchAndReadWeb,
+  readWikipedia,
   clickText,
   scrollPage,
   readPage,
