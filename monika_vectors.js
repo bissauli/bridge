@@ -190,6 +190,50 @@ function getVectorState() {
   return ensureLoaded();
 }
 
+// Weekly self-review: she sees her weakest memories and decides what to forget or keep.
+// Facts she was told and reflections are protected from deletion.
+function isProtected(item) {
+  return item.kind === "fact" || item.kind === "reflection" || item.kind === "lesson" || (item.importance || 5) >= 9;
+}
+
+function listForReview(max = 40) {
+  const s = ensureLoaded();
+  const nowMs = Date.now();
+  return s.items
+    .map((it) => ({ it, score: computeRetentionScore(it, nowMs) }))
+    .sort((a, b) => a.score - b.score)
+    .slice(0, max)
+    .map(({ it }) => ({ id: it.id, text: it.text.slice(0, 160), kind: it.kind, importance: it.importance, protected: isProtected(it), ageDays: Math.round(hoursSince(it.createdAt, nowMs) / 24) }));
+}
+
+function applyReview({ forgetIds = [], boostIds = [] } = {}) {
+  const s = ensureLoaded();
+  try {
+    require("fs").copyFileSync(VECTOR_PATH, `${VECTOR_PATH}.review.bak`);
+  } catch {}
+  const forget = new Set((Array.isArray(forgetIds) ? forgetIds : []).map(String));
+  const maxDrop = Math.floor(s.items.length * 0.4);
+  let dropped = 0;
+  s.items = s.items.filter((it) => {
+    if (forget.has(it.id) && !isProtected(it) && dropped < maxDrop) {
+      dropped++;
+      return false;
+    }
+    return true;
+  });
+  const boost = new Set((Array.isArray(boostIds) ? boostIds : []).map(String));
+  let boosted = 0;
+  for (const it of s.items) {
+    if (boost.has(it.id)) {
+      it.importance = clamp((it.importance || 5) + 2, 1, 10);
+      it.lastAccessedAt = new Date().toISOString();
+      boosted++;
+    }
+  }
+  saveState();
+  return { dropped, boosted, remaining: s.items.length };
+}
+
 function computeRetentionScore(item, nowMs) {
   const imp = (item.importance || 5) / 10;
   const hrsCreated = hoursSince(item.createdAt, nowMs);
@@ -555,6 +599,8 @@ module.exports = {
   embedLocal,
   cosine,
   getVectorState,
+  listForReview,
+  applyReview,
   addMemory,
   retrieveRelevant,
   buildVectorMemoryBlock,

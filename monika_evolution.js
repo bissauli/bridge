@@ -419,6 +419,18 @@ function updateTreatment(note) {
   return state.treatment;
 }
 
+// A lesson she learned from something he answered (or from her own review).
+function addSelfLesson(text, score = 4) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 180);
+  if (clean.length < 6) return null;
+  const found = state.selfLessons.find((l) => l.text.toLowerCase() === clean.toLowerCase());
+  if (found) found.score = Math.min(10, (found.score || 2) + 1);
+  else state.selfLessons.push({ text: clean, score, updatedAt: new Date().toISOString() });
+  state.selfLessons = state.selfLessons.sort((a, b) => b.score - a.score).slice(0, 20);
+  try { safeWriteJson(EVOLUTION_PATH, state); } catch {}
+  return clean;
+}
+
 function getTreatment() {
   return state.treatment || DEFAULT_EVOLUTION.treatment;
 }
@@ -681,6 +693,7 @@ module.exports = {
   takeKnowledgeGaps,
   updateTreatment,
   getTreatment,
+  addSelfLesson,
   recordReelFeedback,
   getReelTasteSummary,
   buildEvolutionPromptBlock,

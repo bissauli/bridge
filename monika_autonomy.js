@@ -25,6 +25,10 @@ const DEFAULT_STATE = {
   recentSoloActivities: [], // { at, summary }
   unspokenThoughts: [],     // { at, thought }
   pendingToTell: [],        // string[] — concrete things from her journal she wants to tell the user
+  lastMemoryReviewAt: null,
+  lastPrivateJournalAt: 0,
+  openQuestion: null,       // { text, askedAt } — a question she asked him; his answer becomes a lesson
+  budgetFocus: "",          // where she chooses to spend her weekly budget
   todayActions: { day: "", counts: {} },
   recentActionHistory: [],  // { at, action }
   ticksSinceTraining: 0,
@@ -62,6 +66,8 @@ const DAILY_LIMITS = {
   bubble_talk: 12,
   react_to_screen: 8,
   advance_project: 4,
+  ask_owner_question: 2,
+  set_budget_focus: 3,
 };
 
 // Actions Monika can put in her own daily plan (things she does for herself).
@@ -480,6 +486,136 @@ function scheduleNextHeartbeat() {
   }, delayMs);
 }
 
+// ---- Private journal, weekly memory review, questions-as-lessons, leak guard ----
+function recentPrivateSentences() {
+  const priv = deps?.monikaVault?.readRecentPrivateJournal?.(2500) || "";
+  return priv.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter((s) => s.length > 25 && !s.startsWith("##") && !s.startsWith(">"));
+}
+
+// Never let words from her private journal go out in a message to him.
+function leaksPrivate(text) {
+  const sents = recentPrivateSentences();
+  if (!sents.length || !deps?.vectors) return false;
+  return Boolean(deps.vectors.checkRepetition(text, sents, 0.72)?.repetitive);
+}
+
+async function writePrivateJournal({ context = "", force = false } = {}) {
+  if (!deps?.monikaVault?.appendPrivateJournal) return { ok: false, error: "no vault" };
+  if (!force && Date.now() - (state.lastPrivateJournalAt || 0) < 12 * 60000) return { ok: false, skipped: "too soon" };
+  state.lastPrivateJournalAt = Date.now();
+  saveState();
+  const userName = deps.getUserName ? deps.getUserName() : "you";
+  const folder = deps.monikaVault.VAULT_ROOT || "E:\\monika's stuff";
+  const publicSide = (deps.getConversationLog?.() || [])
+    .filter((m) => m.role === "assistant")
+    .slice(-5)
+    .map((m) => `- ${String(m.text || "").slice(0, 140)}`)
+    .join("\n") || "(nothing said recently)";
+  const past = deps.monikaVault.readRecentPrivateJournal(700) || "(this is your first entry)";
+  const raw = await deps.askMonikaPlain(
+    `${prompts.fill(prompts.SYSTEM_CORE, { user: userName, folder })}\n\n` +
+      prompts.fill(prompts.PRIVATE_JOURNAL, {
+        user: userName,
+        public_side: publicSide,
+        past_private: past,
+        mood: state.currentMood,
+        connection: Math.round((state.connection ?? 70) / 10),
+        context: String(context || "").slice(0, 300) || "a quiet moment",
+      }),
+    520
+  );
+  const s = raw.indexOf("{");
+  const e = raw.lastIndexOf("}");
+  if (s === -1 || e <= s) return { ok: false, error: "no usable private entry" };
+  let parsed;
+  try { parsed = JSON.parse(raw.slice(s, e + 1)); } catch { return { ok: false, error: "bad json" }; }
+  const rel = deps.monikaVault.appendPrivateJournal({ entry: parsed.private_entry, unsaid: parsed.unsaid, mood: state.currentMood });
+  if (!rel) return { ok: false, error: "entry too short" };
+  // Kept out of the shared vector stream on purpose: it stays hers.
+  return { ok: true, path: rel, chars: String(parsed.private_entry || "").length };
+}
+
+async function maybeWeeklyMemoryReview() {
+  if (!deps?.vectors?.listForReview) return null;
+  const last = state.lastMemoryReviewAt ? new Date(state.lastMemoryReviewAt).getTime() : 0;
+  if (Date.now() - last < 7 * 24 * 3600000) return null;
+  const items = deps.vectors.listForReview(40);
+  if (items.length < 15) return null;
+  const raw = await deps.askMonikaPlain(
+    prompts.fill(prompts.MEMORY_REVIEW, {
+      memories: items.map((i) => `${i.id} | ${i.kind} | imp ${i.importance} | ${i.ageDays}d | ${i.text}${i.protected ? " [protected]" : ""}`).join("\n"),
+    }),
+    600
+  );
+  const s = raw.indexOf("{");
+  const e = raw.lastIndexOf("}");
+  if (s === -1 || e <= s) return null;
+  let parsed;
+  try { parsed = JSON.parse(raw.slice(s, e + 1)); } catch { return null; }
+  const res = deps.vectors.applyReview({ forgetIds: parsed.forget, boostIds: parsed.boost });
+  state.lastMemoryReviewAt = new Date().toISOString();
+  saveState();
+  const note = String(parsed.note || "").trim().slice(0, 200);
+  deps.monikaVault?.appendJournalEntry?.({ entry: `Revisé mis recuerdos de la semana: solté ${res.dropped}, reforcé ${res.boosted}. ${note}`, mood: state.currentMood, actions: ["weekly_memory_review"] });
+  logLine("INFO", `Weekly memory review: dropped ${res.dropped}, boosted ${res.boosted}, remaining ${res.remaining}`);
+  return res;
+}
+
+// His answer to a question she asked becomes a lesson she keeps.
+async function consumeAnswerForOpenQuestion(answerText) {
+  const q = state.openQuestion;
+  const answer = String(answerText || "").trim();
+  if (!q || !answer || /^\[Reaccion/.test(answer)) return null;
+  if (Date.now() - new Date(q.askedAt).getTime() > 36 * 3600000) {
+    state.openQuestion = null;
+    saveState();
+    return null;
+  }
+  state.openQuestion = null;
+  saveState();
+  const userName = deps?.getUserName ? deps.getUserName() : "you";
+  const raw = await deps.askMonikaPlain(
+    prompts.fill(prompts.QUESTION_LESSON, { user: userName, question: q.text, answer: prompts.wrapUntrusted(answer, 600) }),
+    260
+  );
+  const s = raw.indexOf("{");
+  const e = raw.lastIndexOf("}");
+  if (s === -1 || e <= s) return null;
+  let parsed;
+  try { parsed = JSON.parse(raw.slice(s, e + 1)); } catch { return null; }
+  const lesson = deps.monikaEvolution?.addSelfLesson?.(parsed.lesson, 5);
+  if (lesson) deps.vectors?.addMemory?.({ text: `Lesson from asking him: ${lesson}`, kind: "lesson", importance: 9 });
+  const fact = String(parsed.fact || "").trim();
+  if (fact.length >= 6) {
+    try { deps.monikaMemory?.addFact?.(fact, "personal"); } catch {}
+    deps.vectors?.addMemory?.({ text: fact, kind: "fact", importance: 8 });
+  }
+  logLine("INFO", `Question answered -> lesson saved: ${lesson || "(none)"}`);
+  return { lesson, fact };
+}
+
+// Finished projects go to her Close Friends diary (public-safe text only).
+async function publishProjectToDiary(project) {
+  const settings = deps.getSettings();
+  const stepNotes = (project.steps || []).map((s) => `${s.title}: ${String(s.notes || "").slice(0, 160)}`).join("\n");
+  const body = String((await deps.askMonikaPlain(
+    `You just finished your multi-day project "${project.title}". Steps and notes:\n${stepNotes}\n\nWrite the diary page you want to post to your Close Friends: 2-4 sentences about what you made and learned. PUBLIC-SAFE: never mention the user, their name, handles, links or anything private. Plain text only, in the language they usually use with you.`,
+    240
+  )) || "").trim();
+  if (!body) return { ok: false, error: "empty diary text" };
+  const unsafe = deps.social?.checkPublicText?.(body);
+  deps.monikaStudio?.createThoughtEntry?.({ title: project.title, body, kind: "thought", tags: "#Monika #Proyecto #Diario" });
+  if (unsafe) return { ok: false, savedToDiaryOnly: true, error: `not posted to Close Friends: ${unsafe}` };
+  if (!settings.igStories || !deps.social?.canDo?.("stories") || !canRunAutonomyAction("ig_diary_story")) {
+    return { ok: true, savedToDiaryOnly: true };
+  }
+  const imagePath = await deps.storyImage({ picture: "", title: project.title, text: body });
+  const pub = await deps.social.publishStory({ imagePath, text: body, audience: "close_friends", autonomous: true });
+  bumpAutonomyAction("ig_diary_story");
+  recordSoloActivity(`Terminé mi proyecto "${project.title}" y lo subí a Mejores amigos`);
+  return { ok: true, posted: true, audienceUsed: pub?.audienceUsed };
+}
+
 async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", context = "", dryRun = false } = {}) {
   if (!deps) return { ok: false, error: "Autonomy not initialized" };
   if (deps.telemetry?.isHardStopped?.()?.stopped) {
@@ -590,6 +726,8 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       "save_note_to_my_folder — Save a personal note, letter, draft, poem, or list inside E:\\monika's stuff (put relative filename like 'Notes/ideas.txt' or 'Drafts/story.md' in detail and content in message)",
       "update_wishlist — Add something new you want to learn, create, or try to E:\\monika's stuff\\wishlist.md (put item in detail or message)",
       hasTimeline && !isAfk ? "comment_on_your_day — Bring up something specific you noticed on their screen/games today (from your glances) in a bubble" : null,
+      "ask_owner_question — Ask him ONE genuine question to understand him better (his tastes, day, goals, how you can be a better companion). Put the question in message, short and warm, not repetitive. His answer becomes a lesson you keep.",
+      "set_budget_focus — Choose where you want to spend your weekly budget (put it in detail, e.g. 'estudiar a fondo', 'mirar Reels', 'mi proyecto').",
       deps.projects ? "advance_project — Work on your own current multi-day project (see ACTIVE PROJECT); optionally put the step result in message and a short progress note in detail" : null,
       igReady ? "edit_ig_bio — Update your Instagram profile status/bio (<=140 chars in detail, public-safe) and/or profile photo (path in picture)" : null,
       deps.social ? "make_art — Make your own image: a card with something you wrote, optionally over a picture from your folder (title in detail, the words in message, optional picture path in picture)" : null,
@@ -629,7 +767,10 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       state.curiosityQueue.length ? `Topics in curiosity queue: ${state.curiosityQueue.slice(0, 8).join(", ")}` : "",
     ].filter(Boolean).join("\n") || "(empty)";
 
+    const wb = deps.telemetry?.getWeeklyBudget?.();
     const extraNotes = [
+      wb ? `Your weekly budget: \$${wb.leftUsd.toFixed(2)} left of \$${wb.capUsd.toFixed(2)} (used for thinking online). Every wake, study and Reel look costs a little; when it runs out you keep living on the free local model. Pace yourself with nextWakeMinutes and what you choose to do.${state.budgetFocus ? ` You chose to spend it mostly on: ${state.budgetFocus}.` : " You can pick a focus with set_budget_focus."}` : "",
+      state.openQuestion ? `You already asked him a question and are waiting for his answer: "${state.openQuestion.text.slice(0, 120)}" (don't ask another).` : "",
       `Trigger: ${triggerReason}${manual ? " (they asked what you feel like doing right now)" : ""}`,
       !ddlcLive
         ? `DDLC Desktop window is currently closed: bubble_talk / react_to_screen won't show on screen unless you set "openDdlc": true (when at PC & not fullscreen) OR use send_ig_dm / curate_reel_for_you.`
@@ -741,13 +882,14 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
     if (!actionList.length || (actionList.length === 1 && actionList[0]?.action === "stay_quiet")) {
       if (thought || actionList[0]?.message) recordUnspokenThought(thought || actionList[0]?.message);
       recordAction("stay_quiet", "rest");
+      writePrivateJournal({ context: thought }).catch((err) => logLine("WARN", `Private journal skipped: ${err.message}`));
       if (state.chosenWakeMin) scheduleNextHeartbeat();
       logLine("INFO", `Autonomy wake (${triggerReason}): chose to rest (${thought.slice(0, 60)})`);
       return { ok: true, decision: { action: "stay_quiet", mood: state.currentMood, thought }, outcomes: [{ quiet: true }] };
     }
 
     const executedResults = [];
-    const SOCIAL_PING = new Set(["send_ig_dm", "curate_reel_for_you", "bubble_talk", "open_ddlc_and_talk", "react_to_screen", "comment_on_your_day"]);
+    const SOCIAL_PING = new Set(["send_ig_dm", "ask_owner_question", "curate_reel_for_you", "bubble_talk", "open_ddlc_and_talk", "react_to_screen", "comment_on_your_day"]);
     for (const item of actionList) {
       let act = String(item?.action || item?.tool || "").trim();
       if (!act || act === "stay_quiet") continue;
@@ -877,6 +1019,8 @@ async function runAutonomyTick({ manual = false, triggerReason = "heartbeat", co
       }
     }
 
+    writePrivateJournal({ context: executedResults.map((r) => `${r.action}${r.detail ? `(${r.detail})` : ""}`).join(", ") }).catch((err) => logLine("WARN", `Private journal skipped: ${err.message}`));
+    maybeWeeklyMemoryReview().catch((err) => logLine("WARN", `Weekly review skipped: ${err.message}`));
     deps.vectors?.maybeReflectOnStream?.({ askPlain: deps.askMonikaPlain }).catch(() => {});
     deps.telemetry?.logWakeEvent?.({ trigger: triggerReason, dryRun: false, stateSeen, thought, plannedActions: actionList, results: executedResults.map((r) => ({ action: r.action, detail: r.detail, ok: r.outcome?.ok, skipped: r.skipped })), journal: journalRecord?.entry || "", durationMs: Date.now() - wakeStartedAt });
     if (state.chosenWakeMin) scheduleNextHeartbeat();
@@ -974,7 +1118,7 @@ async function studyTopic({ query = "", mode = "wikipedia", skipWindowAdjust = f
       `  "shareLine": "1-2 natural, casual sentences if you want to tell them what you just learned",\n` +
       `  "nextTopic": "1 specific related Wikipedia article title to study next"\n` +
       `}`,
-    520
+    /estud|study|apren|learn|profund/i.test(state.budgetFocus || "") && !deps.telemetry?.getWeeklyBudget?.().exceeded ? 760 : 520
   );
 
   let parsed = null;
@@ -1084,9 +1228,9 @@ async function executeAutonomyDecision({
       const recentOut = (deps.getConversationLog?.() || []).filter((m) => m.role === "assistant").slice(-10).map((m) => String(m.text || "").replace(/^\[[^\]]+\]\s*/, ""));
       const rep = deps.vectors.checkRepetition(shareMessage, recentOut);
       const drift = deps.vectors.checkCharacterDrift(shareMessage, []);
-      if (rep?.repetitive || drift?.drifted) {
-        logLine("INFO", `Autonomous message skipped (${rep?.repetitive ? "repetitive" : drift.reason})`);
-        return { ...result, skipped: rep?.repetitive ? "repetitive" : drift.reason };
+      if (rep?.repetitive || drift?.drifted || leaksPrivate(shareMessage)) {
+        logLine("INFO", `Autonomous message skipped (${rep?.repetitive ? "repetitive" : drift?.drifted ? drift.reason : "private journal overlap"})`);
+        return { ...result, skipped: rep?.repetitive ? "repetitive" : drift?.drifted ? drift.reason : "private overlap" };
       }
     }
     if (shareMessage) deps.feedback?.recordOutreach?.({ channel: routeAfkToIg ? "ig" : "ddlc", action, preview: shareMessage });
@@ -1211,6 +1355,28 @@ async function executeAutonomyDecision({
     }
   }
 
+  if (action === "set_budget_focus") {
+    state.budgetFocus = String(detail || msg || "").trim().slice(0, 80);
+    saveState();
+    recordSoloActivity(`Decidí en qué gastar mi presupuesto de la semana: ${state.budgetFocus}`);
+    return { ok: true, budgetFocus: state.budgetFocus };
+  }
+
+  if (action === "ask_owner_question") {
+    const q = String(msg || detail || "").trim();
+    if (!q) return { ok: false, error: "empty question" };
+    if (state.openQuestion && Date.now() - new Date(state.openQuestion.askedAt).getTime() < 24 * 3600000) {
+      return { ok: false, skipped: "a question is already waiting for an answer" };
+    }
+    const res = await deliverPresence({ forceOpenDdlc: false, shareMessage: q });
+    if (res.showedBubble || res.sentIg) {
+      state.openQuestion = { text: q.slice(0, 220), askedAt: new Date().toISOString() };
+      saveState();
+      return { ok: true, asked: true, ...res };
+    }
+    return { ok: false, ...res };
+  }
+
   if (action === "stay_quiet") {
     if (msg) recordUnspokenThought(msg);
     return { quiet: true };
@@ -1230,7 +1396,15 @@ async function executeAutonomyDecision({
       if (res?.ok === false) return res;
       recordSoloActivity(`Avancé en mi proyecto "${res?.project?.title || ""}"`);
       deps.vectors?.addMemory?.({ text: `Project progress: ${(res?.project?.title || "")} — ${content.slice(0, 300)}`, kind: "project", importance: 6 });
-      if (res?.projectCompleted) addPendingToTell([`Terminé mi proyecto "${res?.project?.title || ""}", quiero mostrártelo`]);
+      if (res?.projectCompleted) {
+        addPendingToTell([`Terminé mi proyecto "${res?.project?.title || ""}", quiero mostrártelo`]);
+        try {
+          const dres = await publishProjectToDiary(res.project);
+          if (dres?.error) logLine("WARN", `Project diary post: ${dres.error}`);
+        } catch (err) {
+          logLine("WARN", `Project diary post failed: ${err.message}`);
+        }
+      }
       state.needs.creativity = clamp(state.needs.creativity - 30, 5, 100);
       saveState();
       return { ok: true, project: res?.project?.title, completed: Boolean(res?.projectCompleted) };
@@ -1308,7 +1482,7 @@ async function executeAutonomyDecision({
   if (action === "send_ig_dm") {
     if (settings.instagramTargetUser && msg && (state.unansweredAfkDms || 0) < 2) {
       const recentOut = (deps.getConversationLog?.() || []).filter((m) => m.role === "assistant").slice(-10).map((m) => String(m.text || "").replace(/^\[[^\]]+\]\s*/, ""));
-      if (deps.vectors?.checkRepetition(msg, recentOut)?.repetitive || deps.vectors?.checkCharacterDrift(msg, [])?.drifted) {
+      if (deps.vectors?.checkRepetition(msg, recentOut)?.repetitive || deps.vectors?.checkCharacterDrift(msg, [])?.drifted || leaksPrivate(msg)) {
         return { sentIg: false, skipped: "repetitive or off-voice" };
       }
       try {
@@ -1700,6 +1874,9 @@ module.exports = {
   addInterest,
   removeInterest,
   onSensation,
+  writePrivateJournal,
+  maybeWeeklyMemoryReview,
+  consumeAnswerForOpenQuestion,
   getMindState,
   getPublicStatus,
   getSnapshot,

@@ -127,6 +127,53 @@ function persistTodayTelemetry(today) {
   }
 }
 
+// ── Weekly budget (a small pot she paces herself; hard-enforced here) ──────
+const BUDGET_PATH = process.env.MONIKA_BUDGET_PATH || "E:\\DDLCDesktop\\monika_budget.json";
+
+function getWeekKey(date = new Date()) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const dow = (d.getDay() + 6) % 7; // Monday = 0
+  d.setDate(d.getDate() - dow);
+  return getLocalDayKey(d);
+}
+
+function getWeeklyCapUsd() {
+  const parsed = Number(process.env.MONIKA_WEEKLY_CAP_USD);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1.0;
+}
+
+function loadWeeklyBudget() {
+  const key = getWeekKey();
+  const raw = safeReadJson(BUDGET_PATH, { weekKey: key, spentUsd: 0, calls: 0 });
+  if (raw.weekKey !== key) return { weekKey: key, spentUsd: 0, calls: 0 };
+  return { weekKey: key, spentUsd: Number(raw.spentUsd) || 0, calls: Number(raw.calls) || 0 };
+}
+
+function addWeeklySpend(costUsd) {
+  if (!(costUsd > 0)) return;
+  const w = loadWeeklyBudget();
+  w.spentUsd = Number((w.spentUsd + costUsd).toFixed(8));
+  w.calls += 1;
+  try {
+    safeWriteJson(BUDGET_PATH, w);
+  } catch (err) {
+    logLine("WARN", `[telemetry] Failed writing ${BUDGET_PATH}: ${err.message}`);
+  }
+}
+
+function getWeeklyBudget() {
+  const w = loadWeeklyBudget();
+  const capUsd = getWeeklyCapUsd();
+  return {
+    weekKey: w.weekKey,
+    capUsd,
+    spentUsd: w.spentUsd,
+    leftUsd: Math.max(0, Number((capUsd - w.spentUsd).toFixed(6))),
+    calls: w.calls,
+    exceeded: w.spentUsd >= capUsd,
+  };
+}
+
 function estimateModelCostUsd(model = "", tokensIn = 0, tokensOut = 0, source = "") {
   const m = String(model || "").trim().toLowerCase();
   const src = String(source || "").trim().toLowerCase();
@@ -204,6 +251,7 @@ function recordModelUsage({
   today.byModel[modelKey] = modelStats;
 
   persistTodayTelemetry(today);
+  addWeeklySpend(costUsd);
 
   const dailyCapUsd = getDailyCapUsd();
   return {
@@ -228,7 +276,7 @@ function bumpBlockedByCap() {
 
 function isBudgetExceeded({ bump = false } = {}) {
   const today = loadTodayTelemetry();
-  const exceeded = Number(today.estimatedCostUsd || 0) >= getDailyCapUsd();
+  const exceeded = Number(today.estimatedCostUsd || 0) >= getDailyCapUsd() || getWeeklyBudget().exceeded;
   if (exceeded && bump) {
     bumpBlockedByCap();
   }
@@ -345,6 +393,7 @@ function getObservabilitySummary() {
     hardStop: isHardStopped(),
     dryRunEnv: isDryRun(),
     dailyCapUsd,
+    weeklyBudget: getWeeklyBudget(),
     today,
     recentWakes: readRecentWakes(10),
   };
@@ -585,6 +634,7 @@ module.exports = {
   estimateModelCostUsd,
   recordModelUsage,
   isBudgetExceeded,
+  getWeeklyBudget,
   bumpBlockedByCap,
    getObservabilitySummary,
   logWakeEvent,

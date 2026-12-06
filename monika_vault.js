@@ -389,7 +389,7 @@ function buildVaultSummaryForPrompt() {
   try {
     ensureVault();
     const listing = listFolder("", { recursive: true, maxItems: 30 });
-    const files = listing.items.filter((i) => i.type !== "folder");
+    const files = listing.items.filter((i) => i.type !== "folder" && !/^Journal\/Private\//i.test(i.path));
     const folders = listing.items.filter((i) => i.type === "folder");
     const recentList = files.slice(0, 8).map((f) => `- ${f.path} (${f.type})`).join("\n");
     return (
@@ -404,7 +404,7 @@ function buildVaultSummaryForPrompt() {
 }
 
 // ---- Her home: everything she makes or collects ends up in here ----
-const HOME_DIRS = ["Pictures", "Pictures/Gallery", "Pictures/Found", "Creations", "Posts", "Stories", "Diary", "Notes", "Knowledge", "Projects", "Drafts", "Letters", "From you", "From you/Private", "Feelings"];
+const HOME_DIRS = ["Pictures", "Pictures/Gallery", "Pictures/Found", "Creations", "Posts", "Stories", "Diary", "Journal/Private", "Notes", "Knowledge", "Projects", "Drafts", "Letters", "From you", "From you/Private", "Feelings"];
 const HOME_STATE_PATH = "E:\\DDLCDesktop\\monika_home.json";
 const HOME_README =
   "Esta es la carpeta de Monika.\n\n" +
@@ -413,7 +413,8 @@ const HOME_README =
   "Pictures          -> lo que guarda (Gallery: su diario; Found: lo que encontro scrolleando).\n" +
   "Creations         -> imagenes que armo ella.\n" +
   "Posts / Stories   -> copia de lo que publico.\n" +
-  "Diary / Notes / Letters / Feelings -> lo que escribe y lo que va sintiendo.\n";
+  "Diary / Notes / Letters / Feelings -> lo que escribe y lo que va sintiendo.\n" +
+  "Journal/Private  -> su diario privado: es de ella, la app nunca lo muestra ni lo publica.\n";
 
 function ensureHome() {
   for (const d of HOME_DIRS) fs.mkdirSync(resolveSafePath(d), { recursive: true });
@@ -480,6 +481,29 @@ function readDayJournalRaw(maxChars = 6000) {
     if (!fs.existsSync(full)) return "";
     const raw = fs.readFileSync(full, "utf8");
     return raw.slice(-maxChars);
+  } catch {
+    return "";
+  }
+}
+
+// Her private journal: E:\monika's stuff\Journal\Private\YYYY-MM-DD.md. The app never shows it and it is never published or quoted.
+function appendPrivateJournal({ entry, unsaid = "", mood = "" } = {}) {
+  const text = String(entry || "").trim().slice(0, 1800);
+  if (text.length < 20) return null;
+  const full = resolveSafePath(`Journal/Private/${stamp().slice(0, 10)}.md`, { checkExt: true });
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  const hhmm = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  fs.appendFileSync(full, `\n## ${hhmm}${mood ? ` (${mood})` : ""}\n${text}\n${unsaid ? `\n> Lo que no le dije: ${String(unsaid).trim().slice(0, 160)}\n` : ""}`, "utf8");
+  return toRelPath(full);
+}
+
+function readRecentPrivateJournal(maxChars = 900) {
+  try {
+    const dir = resolveSafePath("Journal/Private", { allowRoot: true });
+    if (!fs.existsSync(dir)) return "";
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith(".md")).sort().slice(-2);
+    const raw = files.map((f) => fs.readFileSync(path.join(dir, f), "utf8")).join("\n");
+    return raw.slice(-maxChars).trim();
   } catch {
     return "";
   }
@@ -608,6 +632,8 @@ module.exports = {
   VAULT_ROOT: VAULT_ROOT_RESOLVED,
   ensureHome,
   appendJournalEntry,
+  appendPrivateJournal,
+  readRecentPrivateJournal,
   readRecentJournal,
   readDayJournalRaw,
   updateWishlist,

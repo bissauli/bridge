@@ -1619,6 +1619,7 @@ async function handleInstagramIncoming({ username, text, screenshotBase64 }) {
   try {
     monikaFeedback.recordUserReply({ channel: "ig", isReaction: /^\[Reaccionó con /.test(text), userText: text, prevAssistantText: lastAssistant?.text || "" });
   } catch {}
+  monikaAutonomy.consumeAnswerForOpenQuestion(text).catch(() => {});
   const recent = conversationLog.slice(-14).map((m) => `${m.role === "assistant" ? "Monika" : "User"}: ${m.text}`).join("\n");
   const memCtx = monikaMemory.buildCompanionContext(prevInteraction, text);
   const evoCtx = monikaEvolution.buildEvolutionPromptBlock(text);
@@ -1728,6 +1729,7 @@ async function handleBubbleReply(userText) {
   feelMessage(clean, "bubble");
   appendChatLog("user", `[Burbuja] ${clean}`);
   try { monikaFeedback.recordUserReply({ channel: "ddlc", userText: clean }); } catch {}
+  monikaAutonomy.consumeAnswerForOpenQuestion(clean).catch(() => {});
   const prevInteraction = monikaMemory.touchInteraction();
   const screenCapture = settings.visionEnabled ? await captureScreen() : null;
   const recent = conversationLog
@@ -2104,7 +2106,7 @@ async function handleRequest(req, res) {
 
   // Her folder: newest pictures and files
   if (req.method === "GET" && url.pathname === "/api/home") {
-    const files = monikaVault.listFolder("", { recursive: true, maxItems: 400 }).items.filter((i) => i.type !== "folder" && i.name !== "README.txt");
+    const files = monikaVault.listFolder("", { recursive: true, maxItems: 400 }).items.filter((i) => i.type !== "folder" && i.name !== "README.txt" && !/^Journal\/Private\//i.test(i.path));
     files.sort((a, b) => String(b.modifiedAt).localeCompare(String(a.modifiedAt)));
     return sendJson(res, 200, { root: monikaVault.VAULT_ROOT, total: files.length, recent: files.slice(0, 12), pictures: monikaVault.listPostableImages().slice(0, 60).map((i) => i.path) });
   }
@@ -2467,6 +2469,10 @@ async function handleRequest(req, res) {
   }
 
   // Monika Autonomy & Desktop Presence API
+  if (req.method === "POST" && url.pathname === "/api/autonomy/private-journal") {
+    // Only reports whether she wrote; the entry itself is never returned.
+    return sendJson(res, 200, await monikaAutonomy.writePrivateJournal({ context: "manual check", force: true }));
+  }
   if (req.method === "GET" && url.pathname === "/api/observability") {
     return sendJson(res, 200, {
       ...monikaTelemetry.getObservabilitySummary(),
@@ -2744,6 +2750,7 @@ async function handleRequest(req, res) {
   if (lastUserText) appendChatLog("user", lastUserText);
   if (lastUserText) feelMessage(lastUserText, "chat");
   if (lastUserText) { try { monikaFeedback.recordUserReply({ channel: "ddlc", userText: lastUserText }); } catch {} }
+  if (lastUserText && !lastUserText.trim().startsWith("/")) monikaAutonomy.consumeAnswerForOpenQuestion(lastUserText).catch(() => {});
   // The screenshot is taken lazily: Gemini always gets it (when vision is on); the local model only when
   // they ask about their screen, since encoding an image costs gemma several seconds per reply.
   let screenPromise = null;
